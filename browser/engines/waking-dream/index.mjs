@@ -8,7 +8,7 @@ const descriptor=Object.freeze({
   const canvas=document.createElement('canvas');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:true});
   if(!gl)throw Error('WebGL2 no disponible');
-  const programs=[],textures=[],buffers=[],shaders=[];let vao,w=0,h=0,dead=false;
+  const programs=[],textures=[],buffers=[],shaders=[];let vao,w=0,h=0,dead=false,sourceW=0,sourceH=0;
   function shader(kind,src){const s=gl.createShader(kind);shaders.push(s);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   function program(src){const a=shader(gl.VERTEX_SHADER,vertex),b=shader(gl.FRAGMENT_SHADER,src),p=gl.createProgram();programs.push(p);gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
   function tex(){const t=gl.createTexture();textures.push(t);gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t;}
@@ -18,12 +18,12 @@ const descriptor=Object.freeze({
   function size(width,height){if(w===width&&h===height)return;w=width;h=height;canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
    for(const {t,f} of ping){gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('GPU framebuffer incompleto');}
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
-  const u=(p,k)=>gl.getUniformLocation(p,k);
+  const uniformCache=new Map();const u=(p,k)=>{if(!uniformCache.has(p))uniformCache.set(p,new Map());const m=uniformCache.get(p);if(!m.has(k))m.set(k,gl.getUniformLocation(p,k));return m.get(k);};
   function bind(p,key,t,unit){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(u(p,key),unit);}
   return {backend:'WebGL2',process(frame,v){
    if(dead||gl.isContextLost())throw Error('Contexto GPU perdido');size(frame.width,frame.height);gl.bindVertexArray(vao);
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,frame.payload);
+   if(sourceW!==frame.width||sourceH!==frame.height){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,frame.payload);sourceW=frame.width;sourceH=frame.height;}else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,frame.payload);
    gl.useProgram(a);gl.uniform2f(u(a,'pixel'),1/w,1/h);gl.uniform1f(u(a,'scale'),v.scale);gl.uniform1f(u(a,'intensity'),v.intensity);gl.uniform1f(u(a,'detail'),v.detail);
    let current=source;
    for(let i=0;i<Math.round(v.iterations);i++){const dest=ping[i%2];gl.bindFramebuffer(gl.FRAMEBUFFER,dest.f);bind(a,'image',current,0);gl.drawArrays(gl.TRIANGLES,0,3);current=dest.t;}
