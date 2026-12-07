@@ -3,12 +3,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#define APP_BUILD "PC003B.0"
+#define APP_BUILD "PC003B.1"
 extern char app_ssid[32], app_password[16];
 extern bool network_ready,stream_server_ready;
 extern uint16_t stream_clients,stream_fps;
 extern uint32_t stream_frames,stream_bytes,stream_frame_ms;
 extern char stream_error[64];
+extern uint32_t stream_capture_wait_ms,stream_send_ms,snapshot_frames,snapshot_bytes,snapshot_capture_ms,snapshot_send_ms;
 extern bool camera_probed,camera_ready,camera_expected;
 extern uint16_t camera_pid;
 extern uint8_t camera_midh,camera_midl,camera_ver;
