@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><body>RUNNING<script type="module">
+import dream from '../browser/engines/waking-dream/index.mjs';
+try{
+const input=document.createElement('canvas');input.width=96;input.height=64;const ctx=input.getContext('2d');const image=ctx.createImageData(96,64);
+for(let y=0;y<64;y++)for(let x=0;x<96;x++){let i=(y*96+x)*4;image.data[i]=(x*3+y*2)%256;image.data[i+1]=(x*2+y*3)%256;image.data[i+2]=(x+y*4)%256;image.data[i+3]=255;}ctx.putImageData(image,0,0);
+const frame={sequence:1,receivedAt:0,width:96,height:64,payload:await createImageBitmap(input)};
+const values=Object.fromEntries(dream.parameters.map(p=>[p.id,p.default]));
+const read=output=>{let c=document.createElement('canvas');c.width=96;c.height=64;let x=c.getContext('2d');x.drawImage(output.payload,0,0);return x.getImageData(0,0,96,64).data;};
+const diff=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length;};
+const original=image.data;const results=[];
+for(const forceCpu of [true,false]){
+ const engine=dream.create({forceCpu}),o=engine.process(frame,values),data=read(o);
+ if(!forceCpu&&o.backend!=='WebGL2')throw Error('GPU unavailable: '+o.engineNote);
+ if(diff(original,data)<8)throw Error(o.backend+' effect too weak: '+diff(original,data));
+ for(const p of dream.parameters){const a=read(engine.process(frame,{...values,[p.id]:p.min})),b=read(engine.process(frame,{...values,[p.id]:p.max}));if(diff(a,b)<.3)throw Error(o.backend+' slider inert: '+p.id);}
+ const bypass=read(engine.process(frame,{...values,mix:0}));if(diff(original,bypass)>1)throw Error(o.backend+' mix zero not original: '+diff(original,bypass));
+ results.push(o.backend+' PASS delta='+diff(original,data).toFixed(1));engine.dispose();
+}
+frame.payload.close();document.body.textContent='VISUAL_PASS '+results.join(' / ');
+}catch(e){document.body.textContent='VISUAL_FAIL '+e.message;}
+</script></body>
