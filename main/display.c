@@ -49,10 +49,10 @@ static bool finished(esp_lcd_panel_io_handle_t io,esp_lcd_panel_io_event_data_t*
 static bool wait_done(const char *what){if(xSemaphoreTake(done,pdMS_TO_TICKS(1000))==pdTRUE)return true;lcd_ok=false;ESP_LOGE("LCD","%s DMA timeout",what);return false;}
 static void blit(int width,int height,const char *what){
  int pending=0,seq=0;
- for(int y=0;y<height;y+=DMA_ROWS){int rows=(y+DMA_ROWS<=height)?DMA_ROWS:(height-y);if(pending==2){if(!wait_done(what)){vTaskDelete(NULL);return;}pending--;}
+ for(int y=0;y<height;y+=DMA_ROWS){int rows=(y+DMA_ROWS<=height)?DMA_ROWS:(height-y);if(pending==2){if(!wait_done(what)){return;}pending--;}
   int slot=seq&1;memcpy(stripe[slot],frame+(size_t)y*width,(size_t)width*rows*2);
   if(esp_lcd_panel_draw_bitmap(panel,0,y,width,y+rows,stripe[slot])!=ESP_OK){lcd_ok=false;ESP_LOGE("LCD","%s draw failed",what);while(pending>0){wait_done(what);pending--;}return;}pending++;seq++;}
- while(pending>0){if(!wait_done(what)){vTaskDelete(NULL);return;}pending--;}
+ while(pending>0){if(!wait_done(what)){return;}pending--;}
 }
 static void show(void){blit(W,H,"UI");}
 static void show_preview(void){blit(PREVIEW_W,PREVIEW_H,"Preview");}
@@ -91,8 +91,9 @@ static void ui_task(void*unused){
 #define TRY(expr) do{esp_err_t e=(expr);if(e!=ESP_OK)return e;}while(0)
 esp_err_t display_start(void){
  frame=heap_caps_malloc(W*H*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!frame)frame=heap_caps_malloc(W*H*2,MALLOC_CAP_8BIT);stripe[0]=heap_caps_malloc(PREVIEW_W*DMA_ROWS*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL);stripe[1]=heap_caps_malloc(PREVIEW_W*DMA_ROWS*2,MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL);done=xSemaphoreCreateCounting(2,0);if(!frame||!stripe[0]||!stripe[1]||!done)return ESP_ERR_NO_MEM;
- TRY(gpio_set_direction(1,GPIO_MODE_OUTPUT));TRY(gpio_set_level(1,0));spi_bus_config_t bus={.sclk_io_num=39,.mosi_io_num=38,.miso_io_num=40,.quadwp_io_num=-1,.quadhd_io_num=-1,.max_transfer_sz=PREVIEW_W*DMA_ROWS*2};TRY(spi_bus_initialize(SPI2_HOST,&bus,SPI_DMA_CH_AUTO));
+ TRY(gpio_set_direction(1,GPIO_MODE_OUTPUT));TRY(gpio_set_level(1,1));ESP_LOGI("LCD","PC001A backlight enabled");spi_bus_config_t bus={.sclk_io_num=39,.mosi_io_num=38,.miso_io_num=40,.quadwp_io_num=-1,.quadhd_io_num=-1,.max_transfer_sz=PREVIEW_W*DMA_ROWS*2};TRY(spi_bus_initialize(SPI2_HOST,&bus,SPI_DMA_CH_AUTO));
  esp_lcd_panel_io_handle_t io;esp_lcd_panel_io_spi_config_t cfg={.dc_gpio_num=42,.cs_gpio_num=45,.pclk_hz=40000000,.lcd_cmd_bits=8,.lcd_param_bits=8,.spi_mode=0,.trans_queue_depth=2,.on_color_trans_done=finished};TRY(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST,&cfg,&io));esp_lcd_panel_dev_config_t pc={.reset_gpio_num=-1,.rgb_ele_order=LCD_RGB_ELEMENT_ORDER_RGB,.bits_per_pixel=16};TRY(esp_lcd_new_panel_st7789(io,&pc,&panel));TRY(esp_lcd_panel_reset(panel));TRY(esp_lcd_panel_init(panel));TRY(esp_lcd_panel_mirror(panel,false,false));TRY(esp_lcd_panel_swap_xy(panel,false));TRY(esp_lcd_panel_invert_color(panel,true));TRY(esp_lcd_panel_disp_on_off(panel,true));lcd_ok=true;
+ rect(0,0,W,H,rgb(25,25,25));tc(120,"PRISMA",4,rgb(255,255,255));tc(170,"LCD BOOT OK",2,rgb(215,198,162));show();if(!lcd_ok)return ESP_FAIL;ESP_LOGI("LCD","PC001A first frame presented");
  i2c_config_t ic={.mode=I2C_MODE_MASTER,.sda_io_num=48,.scl_io_num=47,.sda_pullup_en=GPIO_PULLUP_ENABLE,.scl_pullup_en=GPIO_PULLUP_ENABLE,.master.clk_speed=400000};esp_err_t e=i2c_param_config(I2C_NUM_0,&ic);if(e==ESP_OK)e=i2c_driver_install(I2C_NUM_0,ic.mode,0,0,0);if(e==ESP_OK){uint8_t reg=0xa7,id=0;e=i2c_master_write_read_device(I2C_NUM_0,0x15,&reg,1,&id,1,pdMS_TO_TICKS(100));tp_ok=e==ESP_OK&&id==0xb6;ESP_LOGI("TOUCH","ID %02x %s; confirm=%u poll=%u swipe=%u debounce=%u",id,esp_err_to_name(e),touch_confirm_samples,touch_poll_ms,touch_swipe_threshold_px,touch_debounce_ms);}
  if(xTaskCreate(ui_task,"ui",7168,NULL,3,NULL)!=pdPASS){lcd_ok=false;return ESP_ERR_NO_MEM;}return ESP_OK;
 }
