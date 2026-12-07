@@ -21,7 +21,7 @@ export default Object.freeze({
   function bind(p,key,t,unit){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(u(p,key),unit);}
   return {process(frame,v){
    if(dead||gl.isContextLost())throw Error('Contexto GPU perdido');size(frame.width,frame.height);gl.bindVertexArray(vao);
-   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,frame.payload);
    gl.useProgram(a);gl.uniform2f(u(a,'pixel'),1/w,1/h);gl.uniform1f(u(a,'scale'),v.scale);gl.uniform1f(u(a,'intensity'),v.intensity);gl.uniform1f(u(a,'detail'),v.detail);
    let current=source;
