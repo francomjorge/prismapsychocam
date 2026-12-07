@@ -54,21 +54,10 @@ static esp_err_t stream(httpd_req_t *r){
  free(jpeg);stream_clients=0;if(result==ESP_OK)strlcpy(stream_error,"none",sizeof(stream_error));xSemaphoreGive(stream_guard);return result;
 }
 static esp_err_t network_start(void){
- uint8_t mac[6];ESP_ERROR_CHECK(esp_read_mac(mac,ESP_MAC_WIFI_SOFTAP));snprintf(app_ssid,sizeof(app_ssid),"PSYCHO-%02X%02X%02X",mac[3],mac[4],mac[5]);nvs_handle_t h;esp_err_t e=nvs_open("prisma",NVS_READWRITE,&h);if(e!=ESP_OK)return e;size_t len=sizeof(app_password);e=nvs_get_str(h,"ap_key",app_password,&len);if(e==ESP_ERR_NVS_NOT_FOUND){snprintf(app_password,sizeof(app_password),"P%08"PRIX32,esp_random());e=nvs_set_str(h,"ap_key",app_password);if(e==ESP_OK)e=nvs_commit(h);}nvs_close(h);if(e!=ESP_OK)return e;
+ uint8_t mac[6];ESP_ERROR_CHECK(esp_read_mac(mac,ESP_MAC_WIFI_SOFTAP));snprintf(app_ssid,sizeof(app_ssid),"PRISMA-CAM-%02X%02X%02X",mac[3],mac[4],mac[5]);nvs_handle_t h;esp_err_t e=nvs_open("prisma",NVS_READWRITE,&h);if(e!=ESP_OK)return e;size_t len=sizeof(app_password);e=nvs_get_str(h,"ap_key",app_password,&len);if(e==ESP_ERR_NVS_NOT_FOUND){snprintf(app_password,sizeof(app_password),"P%08"PRIX32,esp_random());e=nvs_set_str(h,"ap_key",app_password);if(e==ESP_OK)e=nvs_commit(h);}nvs_close(h);if(e!=ESP_OK)return e;
  ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());ap=esp_netif_create_default_wifi_ap();wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();ESP_ERROR_CHECK(esp_wifi_init(&init));ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));wifi_config_t cfg={0};strlcpy((char*)cfg.ap.ssid,app_ssid,sizeof(cfg.ap.ssid));strlcpy((char*)cfg.ap.password,app_password,sizeof(cfg.ap.password));cfg.ap.ssid_len=strlen(app_ssid);cfg.ap.channel=6;cfg.ap.max_connection=4;cfg.ap.authmode=WIFI_AUTH_WPA2_PSK;ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP,&cfg));ESP_ERROR_CHECK(esp_wifi_start());
  httpd_handle_t server=NULL;httpd_config_t hc=HTTPD_DEFAULT_CONFIG();hc.stack_size=7168;e=httpd_start(&server,&hc);if(e!=ESP_OK)return e;httpd_uri_t root={.uri="/",.method=HTTP_GET,.handler=page};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&root));root.uri="/admin";ESP_ERROR_CHECK(httpd_register_uri_handler(server,&root));httpd_uri_t st={.uri="/api/status",.method=HTTP_GET,.handler=status};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&st));network_ready=true;
  stream_guard=xSemaphoreCreateBinary();if(stream_guard)xSemaphoreGive(stream_guard);if(!stream_guard){strlcpy(stream_error,"stream guard allocation failed",sizeof(stream_error));return ESP_OK;}
  httpd_handle_t stream_server=NULL;httpd_config_t sc=HTTPD_DEFAULT_CONFIG();sc.server_port=STREAM_PORT;sc.ctrl_port=32769;sc.stack_size=8192;sc.max_open_sockets=2;sc.lru_purge_enable=true;e=httpd_start(&stream_server,&sc);if(e==ESP_OK){httpd_uri_t su={.uri="/stream",.method=HTTP_GET,.handler=stream};e=httpd_register_uri_handler(stream_server,&su);}if(e==ESP_OK){stream_server_ready=true;strlcpy(stream_error,"none",sizeof(stream_error));}else{snprintf(stream_error,sizeof(stream_error),"server %s",esp_err_to_name(e));ESP_LOGE("PRISMA","Stream server: %s",stream_error);}return ESP_OK;
 }
-void app_main(void){
- ESP_LOGI("PRISMA","PC001A boot: display first");
- esp_err_t e=display_start();
- ESP_LOGI("PRISMA","Display init: %s",esp_err_to_name(e));
- e=nvs_flash_init();
- if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGW("PRISMA","NVS incompatible; not erasing automatically");}
- if(e==ESP_OK)e=network_start();
- ESP_LOGI("PRISMA","Network init: %s",esp_err_to_name(e));
- e=camera_start();
- ESP_LOGI("PRISMA","Camera init: %s",esp_err_to_name(e));
- if(e==ESP_OK){e=camera_capture_test();ESP_LOGI("PRISMA","Capture test: %s",esp_err_to_name(e));}
-}
+void app_main(void){esp_err_t e=nvs_flash_init();if(e==ESP_OK)e=network_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Network/NVS: %s",esp_err_to_name(e));e=display_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Display: %s (web remains available)",esp_err_to_name(e));e=camera_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Camera probe: %s (administration remains available)",esp_err_to_name(e));else{e=camera_capture_test();if(e!=ESP_OK)ESP_LOGE("PRISMA","Camera capture test: %s (administration remains available)",esp_err_to_name(e));}}
