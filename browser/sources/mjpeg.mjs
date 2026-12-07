@@ -14,7 +14,7 @@ export function createMjpegParser(onFrame){
    }
    if(buffer.length<length)return;
    const frame=buffer.slice(0,length);buffer=buffer.slice(length);length=0;
-   if(frame[0]===255&&frame[1]===216&&frame[frame.length-2]===255&&frame[frame.length-1]===217)onFrame(frame);
+   if(frame[0]===255&&frame[1]===216){let end=frame.length-1;while(end>1&&!(frame[end]===217&&frame[end-1]===255))end--;if(end>1)onFrame(frame.subarray(0,end+1));}
   }
  }
  return {push};
