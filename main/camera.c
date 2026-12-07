@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "app.h"
+#include "camera_controls.h"
 
 static const char *TAG="CAMERA";
 static SemaphoreHandle_t camera_lock;
@@ -118,4 +119,32 @@ esp_err_t camera_start(void){
  if(info&&info->name)strlcpy(camera_sensor_name,info->name,sizeof(camera_sensor_name));else snprintf(camera_sensor_name,sizeof(camera_sensor_name),"PID %04X",camera_pid);
  camera_expected=(camera_pid==OV5640_PID);camera_ready=true;camera_probed=true;strlcpy(camera_error,"none",sizeof(camera_error));
  ESP_LOGI(TAG,"Sensor %s PID=0x%04X VGA JPEG q=%u fb=%u grab=%s",camera_sensor_name,camera_pid,camera_jpeg_quality,camera_fb_count,camera_grab_mode);return ESP_OK;
+}
+
+esp_err_t camera_controls_get(camera_controls_t *out){
+ if(!out||!camera_ready)return ESP_ERR_INVALID_STATE;
+ if(!lock_camera())return ESP_ERR_TIMEOUT;
+ sensor_t *s=esp_camera_sensor_get();if(!s){unlock_camera();return ESP_FAIL;}
+ *out=(camera_controls_t){.quality=s->status.quality,.brightness=s->status.brightness,.contrast=s->status.contrast,.saturation=s->status.saturation,.exposure=s->status.aec_value,.auto_exposure=s->status.aec,.hmirror=s->status.hmirror,.vflip=s->status.vflip};
+ unlock_camera();return ESP_OK;
+}
+esp_err_t camera_control_set(const char *key,int v){
+ if(!key||!camera_ready)return ESP_ERR_INVALID_STATE;
+ if(!lock_camera())return ESP_ERR_TIMEOUT;
+ sensor_t *s=esp_camera_sensor_get();int rc=-1;bool valid=false;
+ if(s){
+#define CONTROL(k,lo,hi,fn) if(strcmp(key,k)==0&&v>=lo&&v<=hi){valid=true;rc=s->fn?s->fn(s,v):-1;}
+ CONTROL("quality",10,40,set_quality)
+ else CONTROL("brightness",-2,2,set_brightness)
+ else CONTROL("contrast",-2,2,set_contrast)
+ else CONTROL("saturation",-2,2,set_saturation)
+ else CONTROL("exposure",0,1200,set_aec_value)
+ else CONTROL("auto_exposure",0,1,set_exposure_ctrl)
+ else CONTROL("hmirror",0,1,set_hmirror)
+ else CONTROL("vflip",0,1,set_vflip)
+#undef CONTROL
+ if(rc==0&&strcmp(key,"quality")==0)camera_jpeg_quality=s->status.quality;
+ }
+ unlock_camera();
+ return !valid?ESP_ERR_INVALID_ARG:rc==0?ESP_OK:ESP_FAIL;
 }
