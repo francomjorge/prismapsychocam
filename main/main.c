@@ -57,14 +57,15 @@ static esp_err_t status(httpd_req_t *r){
  httpd_resp_set_hdr(r,"Cache-Control","no-store");
  esp_err_t result=httpd_resp_send(r,b,n); free(b); return result;
 }
+uint32_t stream_capture_wait_ms=0,stream_send_ms=0,snapshot_frames=0,snapshot_bytes=0,snapshot_capture_ms=0,snapshot_send_ms=0;
 static esp_err_t snapshot(httpd_req_t *r){
  if(!camera_ready)return unavailable(r,"camera not ready");
  uint8_t *jpeg=heap_caps_malloc(STREAM_BUFFER_BYTES,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
  if(!jpeg)return unavailable(r,"snapshot allocation failed");
- size_t len=0;esp_err_t e=camera_copy_jpeg(jpeg,STREAM_BUFFER_BYTES,&len,NULL,NULL,NULL);
+ size_t len=0;int64_t t=esp_timer_get_time();esp_err_t e=camera_copy_jpeg(jpeg,STREAM_BUFFER_BYTES,&len,NULL,NULL,NULL);snapshot_capture_ms=(uint32_t)((esp_timer_get_time()-t+999)/1000);
  if(e!=ESP_OK){free(jpeg);return unavailable(r,esp_err_to_name(e));}
  httpd_resp_set_type(r,"image/jpeg");httpd_resp_set_hdr(r,"Cache-Control","no-store");
- e=httpd_resp_send(r,(const char*)jpeg,len);free(jpeg);return e;
+ t=esp_timer_get_time();e=httpd_resp_send(r,(const char*)jpeg,len);snapshot_send_ms=(uint32_t)((esp_timer_get_time()-t+999)/1000);if(e==ESP_OK){snapshot_frames++;snapshot_bytes+=(uint32_t)len;}free(jpeg);return e;
 }
 static esp_err_t stream(httpd_req_t *r){
  if(!camera_ready)return unavailable(r,"camera not ready");
@@ -73,7 +74,7 @@ static esp_err_t stream(httpd_req_t *r){
  if(!jpeg){xSemaphoreGive(stream_guard);strlcpy(stream_error,"stream buffer allocation failed",sizeof(stream_error));return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"no stream buffer");}
  stream_clients=1;strlcpy(stream_error,"none",sizeof(stream_error));httpd_resp_set_type(r,"multipart/x-mixed-replace;boundary=" PART_BOUNDARY);httpd_resp_set_hdr(r,"Cache-Control","no-store, no-cache, must-revalidate");httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*");
  static const char boundary[]="\r\n--" PART_BOUNDARY "\r\n";esp_err_t result=ESP_OK;
- while(1){int64_t start=esp_timer_get_time();size_t len=0;uint16_t w=0,h=0;uint32_t cap_ms=0;esp_err_t e=camera_copy_jpeg(jpeg,STREAM_BUFFER_BYTES,&len,&w,&h,&cap_ms);if(e!=ESP_OK){snprintf(stream_error,sizeof(stream_error),"camera %s",esp_err_to_name(e));result=e;break;}char hdr[144];int hn=snprintf(hdr,sizeof(hdr),"Content-Type: image/jpeg\r\nContent-Length: %u\r\nX-Resolution: %ux%u\r\nX-Capture-Ms: %u\r\n\r\n",(unsigned)len,w,h,(unsigned)cap_ms);if(hn<0||hn>=(int)sizeof(hdr)){result=ESP_FAIL;break;}if(httpd_resp_send_chunk(r,boundary,strlen(boundary))!=ESP_OK||httpd_resp_send_chunk(r,hdr,hn)!=ESP_OK||httpd_resp_send_chunk(r,(const char*)jpeg,len)!=ESP_OK){result=ESP_OK;break;}stream_frames++;stream_bytes+=(uint32_t)len;stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;vTaskDelay(pdMS_TO_TICKS(1));}
+ while(1){int64_t start=esp_timer_get_time();size_t len=0;uint16_t w=0,h=0;uint32_t cap_ms=0;esp_err_t e=camera_copy_jpeg(jpeg,STREAM_BUFFER_BYTES,&len,&w,&h,&cap_ms);if(e!=ESP_OK){snprintf(stream_error,sizeof(stream_error),"camera %s",esp_err_to_name(e));result=e;break;}stream_capture_wait_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);char hdr[144];int hn=snprintf(hdr,sizeof(hdr),"Content-Type: image/jpeg\r\nContent-Length: %u\r\nX-Resolution: %ux%u\r\nX-Capture-Ms: %u\r\n\r\n",(unsigned)len,w,h,(unsigned)cap_ms);if(hn<0||hn>=(int)sizeof(hdr)){result=ESP_FAIL;break;}int64_t tx=esp_timer_get_time();if(httpd_resp_send_chunk(r,boundary,strlen(boundary))!=ESP_OK||httpd_resp_send_chunk(r,hdr,hn)!=ESP_OK||httpd_resp_send_chunk(r,(const char*)jpeg,len)!=ESP_OK){result=ESP_OK;break;}stream_send_ms=(uint32_t)((esp_timer_get_time()-tx+999)/1000);stream_frames++;stream_bytes+=(uint32_t)len;stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;vTaskDelay(pdMS_TO_TICKS(1));}
  free(jpeg);stream_clients=0;if(result==ESP_OK)strlcpy(stream_error,"none",sizeof(stream_error));xSemaphoreGive(stream_guard);return result;
 }
 static esp_err_t network_start(void){
