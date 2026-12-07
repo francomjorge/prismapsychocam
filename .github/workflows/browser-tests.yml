@@ -1,7 +1,7 @@
 name: Browser module tests
 on:
   push:
-    branches: [build001, build003a, build003a-fix, build003b]
+    branches: [build001, build003a, build003a-fix, build003b, build003b1]
     paths:
       - 'browser/**'
       - 'tests/**'
