@@ -60,4 +60,15 @@ static esp_err_t network_start(void){
  stream_guard=xSemaphoreCreateBinary();if(stream_guard)xSemaphoreGive(stream_guard);if(!stream_guard){strlcpy(stream_error,"stream guard allocation failed",sizeof(stream_error));return ESP_OK;}
  httpd_handle_t stream_server=NULL;httpd_config_t sc=HTTPD_DEFAULT_CONFIG();sc.server_port=STREAM_PORT;sc.ctrl_port=32769;sc.stack_size=8192;sc.max_open_sockets=2;sc.lru_purge_enable=true;e=httpd_start(&stream_server,&sc);if(e==ESP_OK){httpd_uri_t su={.uri="/stream",.method=HTTP_GET,.handler=stream};e=httpd_register_uri_handler(stream_server,&su);}if(e==ESP_OK){stream_server_ready=true;strlcpy(stream_error,"none",sizeof(stream_error));}else{snprintf(stream_error,sizeof(stream_error),"server %s",esp_err_to_name(e));ESP_LOGE("PRISMA","Stream server: %s",stream_error);}return ESP_OK;
 }
-void app_main(void){esp_err_t e=nvs_flash_init();if(e==ESP_OK)e=network_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Network/NVS: %s",esp_err_to_name(e));e=display_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Display: %s (web remains available)",esp_err_to_name(e));e=camera_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Camera probe: %s (administration remains available)",esp_err_to_name(e));else{e=camera_capture_test();if(e!=ESP_OK)ESP_LOGE("PRISMA","Camera capture test: %s (administration remains available)",esp_err_to_name(e));}}
+void app_main(void){
+ ESP_LOGI("PRISMA","PC001A boot: display first");
+ esp_err_t e=display_start();
+ ESP_LOGI("PRISMA","Display init: %s",esp_err_to_name(e));
+ e=nvs_flash_init();
+ if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_LOGW("PRISMA","NVS incompatible; not erasing automatically");}
+ if(e==ESP_OK)e=network_start();
+ ESP_LOGI("PRISMA","Network init: %s",esp_err_to_name(e));
+ e=camera_start();
+ ESP_LOGI("PRISMA","Camera init: %s",esp_err_to_name(e));
+ if(e==ESP_OK){e=camera_capture_test();ESP_LOGI("PRISMA","Capture test: %s",esp_err_to_name(e));}
+}
