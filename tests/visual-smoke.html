@@ -1,5 +1,6 @@
 <!doctype html><meta charset="utf-8"><body>RUNNING<script type="module">
 import dream from '../browser/engines/waking-dream/index.mjs';
+import pareidolia from '../browser/engines/pareidolia/index.mjs';
 try{
 const input=document.createElement('canvas');input.width=96;input.height=64;const ctx=input.getContext('2d');const image=ctx.createImageData(96,64);
 for(let y=0;y<64;y++)for(let x=0;x<96;x++){let i=(y*96+x)*4;image.data[i]=(x*3+y*2)%256;image.data[i+1]=(x*2+y*3)%256;image.data[i+2]=(x+y*4)%256;image.data[i+3]=255;}ctx.putImageData(image,0,0);
@@ -16,6 +17,14 @@ for(const forceCpu of [true,false]){
  const bypass=read(engine.process(frame,{...values,mix:0}));if(diff(original,bypass)>1)throw Error(o.backend+' mix zero not original: '+diff(original,bypass));
  results.push(o.backend+' PASS delta='+diff(original,data).toFixed(1));engine.dispose();
 }
+const pv=Object.fromEntries(pareidolia.parameters.map(p=>[p.id,p.default])),pe=pareidolia.create();
+ctx.fillStyle='#a09080';ctx.fillRect(0,0,96,64);ctx.fillStyle='#111';for(const x of [30,57]){ctx.beginPath();ctx.arc(x,20,4,0,Math.PI*2);ctx.fill();}ctx.fillRect(36,38,15,3);
+const pf={...frame,payload:await createImageBitmap(input),receivedAt:100};
+const base=ctx.getImageData(0,0,96,64).data;
+let po;for(let i=0;i<6;i++)po=pe.process({...pf,receivedAt:100+i*130},pv);
+if(diff(base,read(po))<.5)throw Error('Pareidolia made no visual change');
+if(diff(base,read(pe.process({...pf,receivedAt:1000},{...pv,mix:0})))>1)throw Error('Pareidolia bypass failed');
+results.push('Pareidolia PASS '+po.engineNote);pe.dispose();pf.payload.close();
 frame.payload.close();document.body.textContent='VISUAL_PASS '+results.join(' / ');
 }catch(e){document.body.textContent='VISUAL_FAIL '+e.message;}
 </script></body>
