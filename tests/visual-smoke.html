@@ -1,5 +1,6 @@
 <!doctype html><meta charset="utf-8"><body>RUNNING<script type="module">
 import dream from '../browser/engines/waking-dream/index.mjs';
+import temporal from '../browser/engines/temporal-dream/index.mjs';
 try{
 const input=document.createElement('canvas');input.width=96;input.height=64;const ctx=input.getContext('2d');const image=ctx.createImageData(96,64);
 for(let y=0;y<64;y++)for(let x=0;x<96;x++){let i=(y*96+x)*4;image.data[i]=(x*3+y*2)%256;image.data[i+1]=(x*2+y*3)%256;image.data[i+2]=(x+y*4)%256;image.data[i+3]=255;}ctx.putImageData(image,0,0);
@@ -16,6 +17,15 @@ for(const forceCpu of [true,false]){
  const bypass=read(engine.process(frame,{...values,mix:0}));if(diff(original,bypass)>1)throw Error(o.backend+' mix zero not original: '+diff(original,bypass));
  results.push(o.backend+' PASS delta='+diff(original,data).toFixed(1));engine.dispose();
 }
+const tv=Object.fromEntries(temporal.parameters.map(p=>[p.id,p.default]));
+const te=temporal.create({forceCpu:true});
+const first=read(te.process({...frame,receivedAt:100},tv));
+let evolved;
+for(let i=1;i<=20;i++)evolved=read(te.process({...frame,sequence:i+1,receivedAt:100+i*66},tv));
+if(diff(first,evolved)<1)throw Error('Temporal static input did not evolve');
+const clean=read(te.process({...frame,sequence:23,receivedAt:1500},{...tv,mix:0}));
+if(diff(original,clean)>1)throw Error('Temporal bypass not original');
+te.dispose();results.push('Temporal PASS delta='+diff(first,evolved).toFixed(1));
 frame.payload.close();document.body.textContent='VISUAL_PASS '+results.join(' / ');
 }catch(e){document.body.textContent='VISUAL_FAIL '+e.message;}
 </script></body>
