@@ -28,6 +28,7 @@ export function createSupervisor(registry, context = {}, report = () => {}) {
         return frame;
       }
     },
+    setParameters(values) { if (id) params = validateParameters(registry.get(id).parameters, values); },
     async reset() { await active?.reset(); },
     async dispose() { const previous = active; active = null; id = null; await previous?.dispose(); },
     get id() { return id; }
