@@ -23,7 +23,7 @@ export const composite = `#version 300 es
 precision highp float;
 in vec2 uv;out vec4 outColor;
 uniform sampler2D image,original;uniform float mixAmount,color;
-void main(){vec3 c=texture(image,uv).rgb,o=texture(original,uv).rgb;
+void main(){vec2 q=vec2(uv.x,1.0-uv.y);vec3 c=texture(image,q).rgb,o=texture(original,q).rgb;
  float l=dot(c,vec3(.299,.587,.114));c=clamp(mix(vec3(l),c,1.0+color),0.0,1.0);
  outColor=vec4(mix(o,c,mixAmount),1.0);}
 `;
