@@ -1,6 +1,6 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PRISMA / PSYCHO LAB</title><link rel="stylesheet" href="./lab.css"></head><body>
 <main id="stage" class="visible"><canvas id="output" width="640" height="480" aria-label="Video procesado"></canvas><div id="hint">Conectando cámara…</div>
 <header class="overlay"><a href="/admin" aria-label="Volver a administración">◁ PRISMA / PSYCHO LAB</a><div><select id="engine" aria-label="Motor"></select><button id="full" title="Pantalla completa">⛶ FULL</button></div></header>
-<footer class="overlay"><div id="status">LIVE · conectando</div><div class="tools"><button id="compare">A/B · ORIGINAL</button><button id="settings">AJUSTES</button><button id="reset">RESET</button><button id="reconnect">RECONECTAR</button></div></footer>
+<footer class="overlay"><div><span id="engineState">PENDING</span> <span id="status">LIVE · conectando</span></div><div class="tools"><button id="compare">A/B · ORIGINAL</button><button id="settings">AJUSTES</button><button id="reset">RESET</button><button id="reconnect">RECONECTAR</button></div></footer>
 <aside id="panel" class="overlay" hidden><div class="panelTitle">WAKING DREAM <button id="close">✕</button></div><div id="controls"></div></aside>
 </main><script type="module" src="./lab.mjs"></script></body></html>
