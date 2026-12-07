@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#define APP_BUILD "PC003B.1"
+#define APP_BUILD "PC003C.0"
 extern char app_ssid[32], app_password[16];
 extern bool network_ready,stream_server_ready;
 extern uint16_t stream_clients,stream_fps;
