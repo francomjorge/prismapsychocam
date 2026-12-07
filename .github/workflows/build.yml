@@ -1,7 +1,7 @@
-name: PC001B firmware
+name: PC002A firmware
 on:
   push:
-    branches: [build001-webfix]
+    branches: [build002a]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,15 +17,15 @@ jobs:
           . /opt/esp/idf/export.sh
           idf.py build
           cd build
-          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC001B-16MB.bin @flash_args
-          test "$(stat -c%s PRISMA-PSYCHO-PC001B-16MB.bin)" = 16777216
-          cp prisma_camera.bin PRISMA-PSYCHO-PC001B-app.bin
-          sha256sum PRISMA-PSYCHO-PC001B-*.bin > SHA256SUMS.txt
+          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC002A-16MB.bin @flash_args
+          test "$(stat -c%s PRISMA-PSYCHO-PC002A-16MB.bin)" = 16777216
+          cp prisma_camera.bin PRISMA-PSYCHO-PC002A-app.bin
+          sha256sum PRISMA-PSYCHO-PC002A-*.bin > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-PSYCHO-PC001B
+          name: PRISMA-PSYCHO-PC002A
           path: |
-            build/PRISMA-PSYCHO-PC001B-*.bin
+            build/PRISMA-PSYCHO-PC002A-*.bin
             build/SHA256SUMS.txt
             build/flasher_args.json
           if-no-files-found: error
