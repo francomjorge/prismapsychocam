@@ -5,7 +5,7 @@ on:
     paths:
       - 'browser/**'
       - 'tests/**'
-      - 'tools/pack_lab.py'
+      - 'tools/**'
       - '.github/workflows/browser-tests.yml'
   workflow_dispatch:
 permissions:
@@ -23,3 +23,5 @@ jobs:
       - run: python3 tools/pack_lab.py browser /tmp/lab_assets.inc
 
       - run: bash tests/visual-smoke.sh
+      - if: github.ref_name == 'build004b-dreamnet'
+        run: bash tests/dreamnet-smoke.sh
