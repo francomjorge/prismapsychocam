@@ -29,7 +29,7 @@
 #include "camera_controls.h"
 #include "diagnostics.h"
 #include "lab_web.h"
-#define STREAM_PORT 80
+#define STREAM_PORT 81
 #define STREAM_BUFFER_BYTES (384U*1024U)
 #define PART_BOUNDARY "prismapcamera"
 char app_ssid[32],app_password[16];
@@ -40,7 +40,17 @@ char stream_error[64]="not started";
 static esp_netif_t *ap;
 static char hostname[33];
 static bool mdns_ready;
-static SemaphoreHandle_t stream_guard;
+static SemaphoreHandle_t stream_guard,camera_done;
+static TaskHandle_t camera_owner;
+static esp_err_t camera_command_result;
+enum {CAMERA_CMD_START=1,CAMERA_CMD_STOP=2};
+// All camera driver init/deinit runs on the original app_main task, same core and priority as 004B1C.
+// Commands are serialized by stream_guard, never polled.
+static esp_err_t camera_command(uint32_t cmd){
+ if(!camera_owner||!camera_done)return ESP_ERR_INVALID_STATE;
+ if(xTaskNotify(camera_owner,cmd,eSetValueWithoutOverwrite)!=pdPASS)return ESP_ERR_INVALID_STATE;
+ xSemaphoreTake(camera_done,portMAX_DELAY);return camera_command_result;
+}
 uint32_t video_attempts=0,video_first_capture_ms=0;
 int32_t video_init_result=0,video_last_result=0;
 const char *video_phase="idle";
@@ -83,9 +93,9 @@ static esp_err_t snapshot(httpd_req_t *r){
 // Keep this reference free of the custom send override and staging buffer.
 // The driver owns the frame until esp_camera_fb_return, including on errors.
 static esp_err_t reference_stream(httpd_req_t *r){
- video_phase="camera_init";int64_t init=esp_timer_get_time();esp_err_t ce=camera_start();camera_init_ms=(uint32_t)((esp_timer_get_time()-init+999)/1000);video_init_result=ce;
- if(ce!=ESP_OK){video_phase="camera_init_error";video_last_result=ce;snprintf(stream_error,sizeof(stream_error),"camera init %s",esp_err_to_name(ce));return unavailable(r,stream_error);}
- stream_sessions++;video_phase="first_capture";strlcpy(stream_error,"none",sizeof(stream_error));
+ if(!stream_guard||xSemaphoreTake(stream_guard,0)!=pdTRUE)return unavailable(r,"camera/network test busy");
+ if(!camera_ready||!camera_capture_ready){xSemaphoreGive(stream_guard);return unavailable(r,"start camera and verify capture first");}
+ stream_clients=1;stream_sessions++;video_phase="first_capture";strlcpy(stream_error,"none",sizeof(stream_error));
  httpd_resp_set_type(r,"multipart/x-mixed-replace;boundary=" PART_BOUNDARY);
  httpd_resp_set_hdr(r,"Cache-Control","no-store");
  httpd_resp_set_hdr(r,"Access-Control-Allow-Origin","*");
@@ -117,26 +127,24 @@ static esp_err_t reference_stream(httpd_req_t *r){
   stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;
   if((stream_frames&3U)==0)vTaskDelay(1);
  }
- video_last_result=result;camera_stop();stream_fps=0;return result;
+ video_last_result=result;esp_err_t stop=camera_command(CAMERA_CMD_STOP);if(stop!=ESP_OK)ESP_LOGW("PRISMA","camera stop %s",esp_err_to_name(stop));stream_clients=0;stream_fps=0;xSemaphoreGive(stream_guard);return result;
 }
-// ESP-IDF v5.3.2 official async_handlers API. One temporary worker, no idle task.
-// All video is served by the existing HTTP origin; no second server or alternate codec.
-static void video_worker(void *arg){
- httpd_req_t *r=arg;int fd=httpd_req_to_sockfd(r);
- (void)reference_stream(r);
- if(fd>=0)shutdown(fd,SHUT_RDWR);
- httpd_req_async_handler_complete(r);stream_clients=0;xSemaphoreGive(stream_guard);vTaskDelete(NULL);
-}
-static esp_err_t video_request(httpd_req_t *r){
+// Explicit finite camera preparation, independent of the stream socket.
+static esp_err_t video_prepare(httpd_req_t *r){
  if(!stream_guard||xSemaphoreTake(stream_guard,0)!=pdTRUE)return unavailable(r,"camera/network test busy");
- video_attempts++;video_first_capture_ms=0;video_init_result=0;video_last_result=0;camera_init_ms=0;video_phase="queued";stream_clients=1;
- httpd_req_t *copy=NULL;esp_err_t e=httpd_req_async_handler_begin(r,&copy);
- if(e!=ESP_OK){video_phase="request_error";video_last_result=e;stream_clients=0;xSemaphoreGive(stream_guard);return unavailable(r,esp_err_to_name(e));}
- if(xTaskCreatePinnedToCore(video_worker,"prisma_video",10240,copy,5,NULL,0)!=pdPASS){video_phase="worker_error";video_last_result=ESP_ERR_NO_MEM;unavailable(copy,"video worker allocation failed");httpd_req_async_handler_complete(copy);stream_clients=0;xSemaphoreGive(stream_guard);}
- return ESP_OK;
+ video_attempts++;video_first_capture_ms=0;video_init_result=0;video_last_result=0;camera_init_ms=0;video_phase="queued";
+ esp_err_t result=camera_command(CAMERA_CMD_START);
+ char json[384];snprintf(json,sizeof(json),"{\"ready\":%s,\"phase\":\"%s\",\"initMs\":%u,\"initResult\":%d,\"captureMs\":%u,\"captureResult\":%d,\"bytes\":%u,\"width\":%u,\"height\":%u,\"streamPort\":%u}",result==ESP_OK?"true":"false",video_phase,(unsigned)camera_init_ms,(int)video_init_result,(unsigned)video_first_capture_ms,(int)video_last_result,(unsigned)camera_frame_bytes,camera_frame_width,camera_frame_height,STREAM_PORT);
+ xSemaphoreGive(stream_guard);httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_sendstr(r,json);
+}
+static esp_err_t video_stop(httpd_req_t *r){
+ if(!stream_guard||xSemaphoreTake(stream_guard,0)!=pdTRUE)return unavailable(r,"close stream first");
+ esp_err_t e=camera_command(CAMERA_CMD_STOP);xSemaphoreGive(stream_guard);
+ if(e!=ESP_OK)return unavailable(r,esp_err_to_name(e));
+ return httpd_resp_sendstr(r,"OK");
 }
 // Fixed-volume HTTP throughput test with no camera, JPEG decoder or GPU.
-// Same HTTP server and Wi-Fi path as video. No simultaneous video session.
+// Same-origin HTTP test stays on admin port 80. No simultaneous video session.
 uint32_t bandwidth_bytes=0,bandwidth_ms=0,bandwidth_requested=0;int32_t bandwidth_result=0;
 static esp_err_t bandwidth(httpd_req_t *r){
  if(!stream_guard||xSemaphoreTake(stream_guard,0)!=pdTRUE)return unavailable(r,"stop video first");
@@ -169,7 +177,28 @@ static esp_err_t network_start(void){
  ESP_ERROR_CHECK(esp_netif_init());ESP_ERROR_CHECK(esp_event_loop_create_default());ap=esp_netif_create_default_wifi_ap();if(!ap)return ESP_FAIL;bool use_sta=net_config_use_sta();esp_netif_t *sta=use_sta?esp_netif_create_default_wifi_sta():NULL;if(use_sta&&!sta)return ESP_FAIL;if(sta)esp_netif_set_hostname(sta,hostname);esp_netif_set_hostname(ap,hostname);wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();int64_t wifi_t=esp_timer_get_time();ESP_ERROR_CHECK(esp_wifi_init(&init));boot_wifi_init_ms=(uint32_t)((esp_timer_get_time()-wifi_t+999)/1000);ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));wifi_config_t cfg={0};strlcpy((char*)cfg.ap.ssid,app_ssid,sizeof(cfg.ap.ssid));strlcpy((char*)cfg.ap.password,app_password,sizeof(cfg.ap.password));cfg.ap.ssid_len=strlen(app_ssid);cfg.ap.channel=net_config_channel();cfg.ap.max_connection=4;cfg.ap.authmode=WIFI_AUTH_OPEN;ESP_ERROR_CHECK(esp_wifi_set_mode(use_sta?WIFI_MODE_APSTA:WIFI_MODE_AP));ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP,&cfg));e=net_config_sta_prepare(sta);if(e!=ESP_OK)ESP_LOGW("PRISMA","STA prepare: %s",esp_err_to_name(e));ESP_ERROR_CHECK(esp_wifi_start());boot_wifi_start_ms=(uint32_t)(esp_timer_get_time()/1000);net_config_radio_apply(use_sta);
  stream_guard=xSemaphoreCreateBinary();if(stream_guard)xSemaphoreGive(stream_guard);else ESP_LOGE("PRISMA","stream guard allocation failed");
  httpd_handle_t server=NULL;httpd_config_t hc=HTTPD_DEFAULT_CONFIG();hc.stack_size=12288;hc.max_uri_handlers=24;hc.lru_purge_enable=true;hc.send_wait_timeout=5;hc.uri_match_fn=httpd_uri_match_wildcard;e=httpd_start(&server,&hc);if(e!=ESP_OK)return e;httpd_uri_t root={.uri="/",.method=HTTP_GET,.handler=landing};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&root));root.uri="/admin";root.handler=page;ESP_ERROR_CHECK(httpd_register_uri_handler(server,&root));httpd_uri_t test={.uri="/api/network/ping",.method=HTTP_GET,.handler=ping};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&test));test.uri="/api/network/bandwidth";test.handler=bandwidth;ESP_ERROR_CHECK(httpd_register_uri_handler(server,&test));test.uri="/api/network/bandwidth-small";ESP_ERROR_CHECK(httpd_register_uri_handler(server,&test));httpd_uri_t st={.uri="/api/status",.method=HTTP_GET,.handler=status};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&st));httpd_uri_t css_uri={.uri="/assets/admin.css",.method=HTTP_GET,.handler=css_asset};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&css_uri));httpd_uri_t js_uri={.uri="/assets/admin.js",.method=HTTP_GET,.handler=js_asset};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&js_uri));e=net_config_register(server);if(e!=ESP_OK)ESP_LOGW("PRISMA","Network API: %s",esp_err_to_name(e));e=camera_controls_register(server);if(e!=ESP_OK)ESP_LOGW("PRISMA","Camera API: %s",esp_err_to_name(e));e=diagnostics_register(server);if(e!=ESP_OK)ESP_LOGW("PRISMA","Diagnostics API: %s",esp_err_to_name(e));httpd_uri_t snap={.uri="/api/frame.jpg",.method=HTTP_GET,.handler=snapshot};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&snap));e=lab_web_register(server);if(e!=ESP_OK)ESP_LOGW("PRISMA","Lab: %s",esp_err_to_name(e));network_ready=true;boot_web_ms=(uint32_t)(esp_timer_get_time()/1000);mdns_ready=discovery_start(hostname)==ESP_OK;
- httpd_uri_t su={.uri="/stream",.method=HTTP_GET,.handler=video_request};e=httpd_register_uri_handler(server,&su);stream_server_ready=e==ESP_OK&&stream_guard!=NULL;
+ httpd_uri_t prepare={.uri="/api/video/start",.method=HTTP_POST,.handler=video_prepare};ESP_ERROR_CHECK(httpd_register_uri_handler(server,&prepare));prepare.uri="/api/video/stop";prepare.handler=video_stop;ESP_ERROR_CHECK(httpd_register_uri_handler(server,&prepare));
+ httpd_handle_t stream_server=NULL;httpd_config_t sc=HTTPD_DEFAULT_CONFIG();sc.server_port=STREAM_PORT;sc.ctrl_port=32769;sc.stack_size=8192;sc.max_open_sockets=2;sc.lru_purge_enable=true;sc.send_wait_timeout=5;sc.recv_wait_timeout=5;
+ e=httpd_start(&stream_server,&sc);if(e==ESP_OK){httpd_uri_t su={.uri="/stream",.method=HTTP_GET,.handler=reference_stream};e=httpd_register_uri_handler(stream_server,&su);}
+ stream_server_ready=e==ESP_OK&&stream_guard!=NULL;
  if(stream_server_ready){strlcpy(stream_error,"none",sizeof(stream_error));}else{snprintf(stream_error,sizeof(stream_error),"stream unavailable %s",esp_err_to_name(e));}return ESP_OK;
 }
-void app_main(void){diagnostics_start();int64_t t=esp_timer_get_time();esp_err_t e=nvs_flash_init();boot_nvs_ms=(uint32_t)((esp_timer_get_time()-t+999)/1000);if(e==ESP_OK)e=network_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Network/NVS: %s",esp_err_to_name(e));e=display_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Display: %s",esp_err_to_name(e));/* No camera init until the single MJPEG request. */}
+void app_main(void){
+ diagnostics_start();camera_owner=xTaskGetCurrentTaskHandle();camera_done=xSemaphoreCreateBinary();
+ int64_t t=esp_timer_get_time();esp_err_t e=nvs_flash_init();boot_nvs_ms=(uint32_t)((esp_timer_get_time()-t+999)/1000);if(e==ESP_OK)e=network_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Network/NVS: %s",esp_err_to_name(e));
+ e=display_start();if(e!=ESP_OK)ESP_LOGE("PRISMA","Display: %s",esp_err_to_name(e));
+ if(!camera_done)return;
+ for(;;){
+  uint32_t cmd=0;
+  // An armed camera without a stream is stopped after 20s; no idle timer or polling.
+  BaseType_t notified=xTaskNotifyWait(0,UINT32_MAX,&cmd,camera_ready&&!stream_clients?pdMS_TO_TICKS(20000):portMAX_DELAY);
+  if(notified!=pdTRUE){if(stream_guard&&xSemaphoreTake(stream_guard,0)==pdTRUE){if(camera_ready&&!stream_clients){camera_stop();video_phase="idle_expired";}xSemaphoreGive(stream_guard);}continue;}
+  if(cmd==CAMERA_CMD_START){
+   video_phase="camera_init";int64_t start=esp_timer_get_time();e=camera_start();camera_init_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);video_init_result=e;
+   if(e==ESP_OK){video_phase="capture_test";e=camera_capture_test();video_first_capture_ms=camera_capture_ms;video_last_result=e;video_phase=e==ESP_OK?"camera_prepared":"capture_test_error";if(e!=ESP_OK)camera_stop();}
+   else{video_last_result=e;video_phase="camera_init_error";}
+  }else if(cmd==CAMERA_CMD_STOP){e=camera_stop();if(e==ESP_OK&&strcmp(video_phase,"streaming")==0)video_phase="stopped";}
+  else e=ESP_ERR_INVALID_ARG;
+  camera_command_result=e;xSemaphoreGive(camera_done);
+ }
+}
