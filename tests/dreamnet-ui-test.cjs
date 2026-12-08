@@ -19,7 +19,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
  assert.equal(await page.locator('#bootInit').isEnabled(),true);
  assert.equal(streamRequests,0);assert.equal(modelRequests.length,0);
  assert.equal(await page.locator('#bootModel').inputValue(),'pandas');
- await page.locator('#bootDebug').uncheck();
+ assert.equal(await page.locator('#bootTransport').inputValue(),'reference');await page.locator('#bootTransport').selectOption('auto');await page.locator('#bootDebug').uncheck();
  await page.locator('#bootInit').click();
  await page.waitForFunction(()=>document.querySelector('#boot').dataset.phase==='failed',{},{timeout:30000});
  assert.equal(await page.locator('#bootStart').isDisabled(),true);
