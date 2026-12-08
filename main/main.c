@@ -98,7 +98,7 @@ static esp_err_t stream(httpd_req_t *r){
   if(e!=ESP_OK){stream_send_errors++;snprintf(stream_error,sizeof(stream_error),"send stalled %lu ms",(unsigned long)stream_send_ms);result=ESP_FAIL;break;}
   stream_frames++;stream_bytes+=(uint32_t)len;stream_send_total_ms+=stream_send_ms;stream_capture_total_ms+=stream_capture_wait_ms;
   stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;
-  taskYIELD();
+  if((stream_frames&3U)==0)vTaskDelay(1);
  }
  stream_tx_deadline=0;free(jpeg);stream_clients=0;stream_fps=0;xSemaphoreGive(stream_guard);return result;
 }
