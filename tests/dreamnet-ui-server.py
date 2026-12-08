@@ -6,6 +6,8 @@ class Handler(SimpleHTTPRequestHandler):
         p=urlsplit(path).path
         if p.startswith('/lab/models/bbc1049/'):
             return str(Path('main/web') / p.rsplit('/',1)[-1])
+        if p=='/prisma-psycho-cam':
+            return 'browser/lab/dream.html'
         if p=='/lab/ui/dreamnet.mjs':
             return str(Path('main/web/dreamnet.mjs'))
         if p.startswith('/lab/ui/'):
