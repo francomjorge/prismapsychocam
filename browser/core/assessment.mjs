@@ -7,7 +7,7 @@ export function assess(row){
  const levels={rx:band(row.rxFps,18,10),out:band(row.outFps,18,10),utilization:band(utilization,.85,.6),gap:band(row.gapP95,80,150,true),invalid:band(badRate,0,.01,true)};
  const values=Object.values(levels);
  const status=values.includes('red')?'red':values.includes('unknown')?'unknown':values.includes('yellow')?'yellow':'green';
- return {...row,utilization,badRate,levels,status};
+ return {...row,utilization,badRate,levels:{...levels,gpu:band(row.gpuMs,55.6,100,true),completion:band(row.completionP95,80,150,true),decode:band(row.decodeP95,15,35,true)},status};
 }
 export function recommend(rows){
  const usable=rows.filter(r=>r.processor==='model'&&r.completed>=3&&r.outFps>0);
