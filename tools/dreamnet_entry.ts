@@ -56,9 +56,9 @@ function accept(bytes:Uint8Array,id:number){if(id!==epoch)return;received++;rxBy
 async function connect(){
  if(!ready||loading||measuring||disposed||suspended||!['video-starting','video-ready','running'].includes(bootPhase()))return;
  stopCamera();stopLocal();source.clear();engine?.discardFeedback();sourceMode='camera';transport='MJPEG';lastGoodAt=0;startedAt=performance.now();error='';hintError='';e('hint').hidden=false;e('hint').textContent='Conectando cámara…';
- const id=epoch;controller=new AbortController();const signal=controller.signal;const url=new URL(location.href);url.port='81';url.pathname='/stream';url.search='';url.hash='';
- try{await readMjpeg(url,signal,(bytes:Uint8Array)=>accept(bytes,id),()=>invalid++, (r:Response)=>log('OK','Cabecera MJPEG',{cameraInitMs:r.headers.get('X-Camera-Init-Ms'),elapsedMs:Math.round(performance.now()-startedAt)}));}
- catch(err){if(!signal.aborted&&id===epoch){controller=null;engine?.stop();fail('MJPEG interrumpido · '+String(err)+' · RECONECTAR');}}
+ const id=epoch;controller=new AbortController();const signal=controller.signal;const url=new URL('/stream',location.origin);let timedOut=false;const firstTimer=window.setTimeout(()=>{timedOut=true;if(id===epoch)controller?.abort();},15000);
+ try{await readMjpeg(url,signal,(bytes:Uint8Array)=>{clearTimeout(firstTimer);accept(bytes,id);},()=>invalid++, (r:Response)=>log('OK','Cabecera MJPEG',{cameraInitMs:r.headers.get('X-Camera-Init-Ms'),elapsedMs:Math.round(performance.now()-startedAt)}));}
+ catch(err){if((!signal.aborted||timedOut)&&id===epoch){controller=null;engine?.stop();fail('MJPEG interrumpido · '+(timedOut?'timeout primer JPEG (15 s)':String(err))+' · RECONECTAR');if(debugEnabled()){try{const r=await fetch('/api/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(r.ok){const d=await r.json();log('ERROR','ESP VIDEO',{attempts:d.video_attempts,phase:d.video_phase,initMs:d.camera_init_ms,initResult:d.video_init_result,firstCaptureMs:d.video_first_capture_ms,lastResult:d.video_last_result,server:d.stream_server_ready,clients:d.stream_clients,heap:d.internal_free,largest:d.internal_largest,reset:d.reset_reason});}}catch(e){log('WARN','Diagnóstico tras error',String(e));}}}}finally{clearTimeout(firstTimer);}
 }
 async function devicePerf(){
  if(diagBusy||loading||suspended||disposed||sourceMode!=='camera')return;diagBusy=true;
