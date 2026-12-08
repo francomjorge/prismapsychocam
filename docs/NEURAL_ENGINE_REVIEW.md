@@ -1,0 +1,16 @@
+# PC004A release gate — not recommended for flashing
+## Evidence
+PC004A firmware and browser smoke passed, but synthetic fixtures do not prove real-scene visual quality or mobile performance. The baseline PC003B2 is retained unchanged.
+## Reference engines
+- https://github.com/joyhughes/waking-dream: model manifest lists eyeballs.dnw (4,840,672 bytes), four.dnw (5,198,668), pandas.dnw (314,808); all are kind=style, not semantic DeepDream distillation. The reference implementation uses GPU texture-array tensors, pooled buffers, GPU normalization/reduction, conditional normalization, feedback warp and a capture-size benchmark. No explicit LICENSE file found at review; do not redistribute its code/weights until permission is confirmed. Pin commit and digest and verify asset rights before integration.
+- https://github.com/mhamilton723/FacesInThings: MIT code; 5,000+ annotated images for detection evaluation; no portable browser checkpoint verified. Dataset/individual image rights are separate. Use held-out positives/negatives, not a face-only human detector.
+- https://www.tensorflow.org/tutorials/generative/deepdream: real activation gradients are the teacher, not mobile default; train/distill offline into a compact single-pass engine if no licensed suitable eye model exists.
+- https://docs.espressif.com/projects/esp-techpedia/en/latest/esp-friends/solution-introduction/camera/dvp-mipi-csi-camera-solution.html: reference sensor capture 1600x1200 JPEG 25fps, separate RTSP demo around 20fps 720p; not end-to-end PRISMA measurements.
+## Architecture
+Current OTA partitions are 4 MiB each; storage partition 0x7e0000 (7.875 MiB). Do not embed a 5MB model in the app. A separately versioned model store (browser upload / future SPIFFS or SD) with hash, compatibility, model license, offline cold start and rollback is needed. For HTTP private IP use WebGL2 or WASM; WebGPU requires secure context. Never silently substitute procedural filters for a neural model.
+## Review changes
+- Motion translation compensation, scene cut expiry, adaptive analysis cadence.
+- Browser-only bench, no flash: checkout review branch and run python -m http.server 8000 from repository root; visit http://localhost:8000/browser/lab/bench.html. Open own photo/video; compare original and output, export JSON and PNG. Benchmark is processing + draw submission, not GPU completion or Wi-Fi measurement. For video use a moving scene at least 10 seconds; record source FPS separately.
+## Acceptance gate (targets, not measurements)
+Compare 003B2 original and each engine on identical recorded clips and same mobile hardware. Include foliage, bark, architecture, low light, empty walls, slow pan, walking, scene cuts. Record RX/output FPS, p50/p95 frame cost, p95 presentation gap, drops and invalid JPEGs, actual model backend, input/output resolution, thermal behavior over 5 minutes. Target >=20 output FPS or >=85% source rate when source is slower, no persistent overlays after cuts, no silent fallback. Judge visual results with A/B and actual sample output; no bin promoted by compile alone.
+Neural integration and real-device validation are not complete. This branch is intentionally not a flash release.
