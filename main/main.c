@@ -46,8 +46,9 @@ extern const char css_start[] asm("_binary_admin_css_start");
 extern const char css_end[] asm("_binary_admin_css_end");
 extern const char js_start[] asm("_binary_admin_js_start");
 extern const char js_end[] asm("_binary_admin_js_end");
-static esp_err_t css_asset(httpd_req_t *r){httpd_resp_set_type(r,"text/css; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,css_start,css_end-css_start-1);}
-static esp_err_t js_asset(httpd_req_t *r){httpd_resp_set_type(r,"application/javascript; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,js_start,js_end-js_start-1);}
+static esp_err_t cached_asset(httpd_req_t *r,const char *tag,const char *mime,const char *start,const char *end){char match[64];httpd_resp_set_hdr(r,"ETag",tag);httpd_resp_set_hdr(r,"Cache-Control","no-cache");if(httpd_req_get_hdr_value_str(r,"If-None-Match",match,sizeof(match))==ESP_OK&&strcmp(tag,match)==0){httpd_resp_set_status(r,"304 Not Modified");return httpd_resp_send(r,NULL,0);}httpd_resp_set_type(r,mime);return httpd_resp_send(r,start,end-start-1);}
+static esp_err_t css_asset(httpd_req_t *r){return cached_asset(r,"\"" APP_BUILD "-css\"","text/css; charset=utf-8",css_start,css_end);}
+static esp_err_t js_asset(httpd_req_t *r){return cached_asset(r,"\"" APP_BUILD "-js\"","application/javascript; charset=utf-8",js_start,js_end);}
 static esp_err_t page(httpd_req_t *r){httpd_resp_set_type(r,"text/html; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,html_start,html_end-html_start-1);}
 static esp_err_t unavailable(httpd_req_t *r,const char *message){httpd_resp_set_status(r,"503 Service Unavailable");httpd_resp_set_type(r,"text/plain");return httpd_resp_sendstr(r,message);}
 static esp_err_t status(httpd_req_t *r){
