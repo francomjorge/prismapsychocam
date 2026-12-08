@@ -11,7 +11,7 @@ function gpuReady(){const gl=engine?.ctx.gl;if(!gl||gl.isContextLost())return tr
 function markGpu(){const gl=engine?.ctx.gl;if(!gl||gl.isContextLost())return;const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(f){fences.push(f);gl.flush();}}
 function clearFences(){const gl=engine?.ctx.gl;if(gl)for(const f of fences)gl.deleteSync(f);fences.length=0;}
 let engine:Engine|null=null,controller:AbortController|null=null,epoch=0,pending:Uint8Array|null=null,decoding=false,received=0,rxBytes=0,dropped=0,invalid=0,lastRx=performance.now(),rxFps=0,rxKbps=0,lastUi=0,transport='MJPEG',sourceMode='camera',error='',hintError='',loadedModel='',ab=false,ready=false,measuring=false,loading=false,rendered=0,outputFps=0,lastFrameAt=0,lastGoodAt=0,displayed=0,benchRows:any[]=[];
-let startedAt=0,autoRetryAt=0,modelKey='',disposed=false,suspended=false;
+let startedAt=0,autoRetryAt=0,lastModelError='',modelKey='',disposed=false,suspended=false;
 let deviceDiag:any=null,qualityBusy=false,diagBusy=false;
 let localUrl:string|null=null,localVideo:HTMLVideoElement|null=null,localRaf=0;
 class LatestSource implements FrameSource {
@@ -26,8 +26,8 @@ class LatestSource implements FrameSource {
 }
 const source=new LatestSource();
 const fail=(message:string)=>{error=message;hintError=message;e('hint').textContent=message;e('hint').hidden=false;};
-const report=()=>({upstream:'bbc104957c522c4db95a94eb4b1ea86f5fa4d834',model:loadedModel,source:sourceMode,transport,rxFps,outputFps,displayed,rxKbps,dropped,invalid,sourceResolution:[source.width,source.height],gpuQueued:fences.length,device:deviceDiag,config:engine?.getConfig(),engine:engine?.status(),benchmark:benchRows,error});
-function update(){const now=performance.now(),dt=now-lastRx;if(dt>=1000){rxFps=received*1000/dt;rxKbps=rxBytes*8/dt;outputFps=rendered*1000/dt;received=rxBytes=rendered=0;lastRx=now;}if(now-lastUi<250)return;lastUi=now;const s=engine?.status();e('status').textContent=(loadedModel||'NO MODEL')+' · '+transport+' · RX '+rxFps.toFixed(1)+' / OUT '+outputFps.toFixed(1)+' FPS · '+(s?.timing.gpuMs==null?'CPU submit '+(s?.timing.cpuMs.toFixed(1)||'0'):s.timing.gpuMs.toFixed(1)+' GPU')+' ms';e('readout').textContent='Fuente '+source.width+'×'+source.height+' · inferencia '+(s?.captureWidth||0)+'×'+(s?.captureHeight||0)+'\n'+rxKbps.toFixed(0)+' kbps · drops '+dropped+' · invalid '+invalid+'\n'+(s?.renderer||'')+'\nPool '+(s?.poolMegabytes.toFixed(1)||'0')+' MiB · GPU queue '+fences.length+'\n'+(error||s?.error||'')+(benchRows.length?'\n'+benchRows.map(r=>r.width+'×'+r.height+' · '+r.msPerFrame.toFixed(1)+' ms · '+r.fps.toFixed(1)+' fps').join('\n'):'');}
+const report=()=>({upstream:'bbc104957c522c4db95a94eb4b1ea86f5fa4d834',model:loadedModel,source:sourceMode,transport,rxFps,outputFps,displayed,rxKbps,dropped,invalid,sourceResolution:[source.width,source.height],gpuQueued:fences.length,device:deviceDiag,config:engine?.getConfig(),engine:engine?.status(),benchmark:benchRows,error,lastModelError});
+function update(){const now=performance.now(),dt=now-lastRx;if(dt>=1000){rxFps=received*1000/dt;rxKbps=rxBytes*8/dt;outputFps=rendered*1000/dt;received=rxBytes=rendered=0;lastRx=now;}if(now-lastUi<250)return;lastUi=now;const s=engine?.status();e('status').textContent=(loadedModel||'NO MODEL')+' · '+transport+' · RX '+rxFps.toFixed(1)+' / OUT '+outputFps.toFixed(1)+' FPS · '+(s?.timing.gpuMs==null?'CPU submit '+(s?.timing.cpuMs.toFixed(1)||'0'):s.timing.gpuMs.toFixed(1)+' GPU')+' ms';e('readout').textContent='Fuente '+source.width+'×'+source.height+' · inferencia '+(s?.captureWidth||0)+'×'+(s?.captureHeight||0)+'\n'+rxKbps.toFixed(0)+' kbps · drops '+dropped+' · invalid '+invalid+'\n'+(s?.renderer||'')+'\nPool '+(s?.poolMegabytes.toFixed(1)||'0')+' MiB · GPU queue '+fences.length+'\n'+(error||s?.error||'')+(lastModelError?'\nModelo: '+lastModelError:'')+(benchRows.length?'\n'+benchRows.map(r=>r.width+'×'+r.height+' · '+r.msPerFrame.toFixed(1)+' ms · '+r.fps.toFixed(1)+' fps').join('\n'):'');}
 function stopLocal(){cancelAnimationFrame(localRaf);if(localVideo){localVideo.pause();localVideo.removeAttribute('src');localVideo.load();localVideo=null;}if(localUrl)URL.revokeObjectURL(localUrl);localUrl=null;}
 function stopCamera(){controller?.abort();controller=null;epoch++;pending=null;}
 function showFrame(){if(!hintError&&displayed>0&&!loading){e('hint').hidden=true;}}
@@ -65,7 +65,7 @@ async function fetchModel(name:string){
 }
 async function loadModel(name:string){
  if(!engine||measuring||loading||!['pandas','four','eyeballs'].includes(name))return;
- loading=true;modelSelect.disabled=true;const previous=modelKey;
+ loading=true;modelSelect.disabled=true;const previous=modelKey;lastModelError='';if(sourceMode==='camera')stopCamera();
  e('hint').textContent='Cargando '+name+'…';e('hint').hidden=false;
  try{
   const buffer=await fetchModel(name);if(disposed)return;const model=engine.loadModelFromBuffer(buffer);loadedModel=model.name;modelKey=name;
@@ -73,7 +73,7 @@ async function loadModel(name:string){
   e('ab').textContent='A/B · EFFECT';e('ab').setAttribute('aria-pressed','false');const p=e('modelControls');p.replaceChildren();
   model.controls.forEach((c,i)=>slider(p,c.label,c.min,c.max,.01,c.default,v=>{const values=[...engine!.getConfig().modelControls];values[i]=v;engine!.setConfig({modelControls:values});source.fresh=true;}));
   source.fresh=true;ready=true;if(!suspended)engine.start();
- }catch(err){if(previous){modelSelect.value=previous;error='Carga de '+name+': '+String(err);hintError='';}else fail('DreamNet: '+String(err));}
+ }catch(err){lastModelError='Carga de '+name+': '+String(err);if(previous){modelSelect.value=previous;error=lastModelError;hintError='';}else fail('DreamNet: '+String(err));}
  finally{loading=false;modelSelect.disabled=false;}
  if(ready&&!controller&&sourceMode==='camera'&&!suspended&&!disposed)void connect();
 }
