@@ -5,6 +5,7 @@ typedef struct {const char *uri,*mime;const unsigned char *data;size_t size;} la
 extern const unsigned char dreamnet_start[] asm("_binary_dreamnet_mjs_start"),dreamnet_end[] asm("_binary_dreamnet_mjs_end");
 extern const unsigned char four_start[] asm("_binary_four_dnw_start"),four_end[] asm("_binary_four_dnw_end");
 extern const unsigned char eyeballs_start[] asm("_binary_eyeballs_dnw_start"),eyeballs_end[] asm("_binary_eyeballs_dnw_end");
+extern const unsigned char pandas_start[] asm("_binary_pandas_dnw_start"),pandas_end[] asm("_binary_pandas_dnw_end");
 static esp_err_t serve_model(httpd_req_t *r,const unsigned char *start,const unsigned char *end){
  httpd_resp_set_type(r,"application/octet-stream");
  httpd_resp_set_hdr(r,"Cache-Control","public, max-age=31536000, immutable");
@@ -13,6 +14,7 @@ static esp_err_t serve_model(httpd_req_t *r,const unsigned char *start,const uns
 }
 static esp_err_t serve_lab(httpd_req_t *r){
  if(strcmp(r->uri,"/lab/ui/dreamnet.mjs")==0){httpd_resp_set_type(r,"application/javascript; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,(const char*)dreamnet_start,dreamnet_end-dreamnet_start);}
+ if(strcmp(r->uri,"/lab/models/bbc1049/pandas.dnw")==0)return serve_model(r,pandas_start,pandas_end);
  if(strcmp(r->uri,"/lab/models/bbc1049/four.dnw")==0)return serve_model(r,four_start,four_end);
  if(strcmp(r->uri,"/lab/models/bbc1049/eyeballs.dnw")==0)return serve_model(r,eyeballs_start,eyeballs_end);
  for(size_t i=0;i<sizeof(lab_assets)/sizeof(lab_assets[0]);i++){
