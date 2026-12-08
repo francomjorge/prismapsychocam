@@ -3,12 +3,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#define APP_BUILD "PC004B.0"
+#define APP_BUILD "PC004B.R1"
 extern char app_ssid[32], app_password[16];
 extern bool network_ready,stream_server_ready;
 extern uint16_t stream_clients,stream_fps;
 extern uint32_t stream_frames,stream_bytes,stream_frame_ms;
 extern char stream_error[64];
+extern uint32_t stream_send_slow,stream_send_errors,stream_send_max_ms,stream_capture_sensor_ms,stream_sessions;
+extern uint32_t stream_send_total_ms,stream_capture_total_ms;
 extern uint32_t stream_capture_wait_ms,stream_send_ms,snapshot_frames,snapshot_bytes,snapshot_capture_ms,snapshot_send_ms;
 extern bool camera_probed,camera_ready,camera_expected;
 extern uint16_t camera_pid;
@@ -37,3 +39,8 @@ void camera_preview_set_active(bool active);
 const char *camera_state_text(void);
 const char *camera_capture_state_text(void);
 const char *camera_preview_state_text(void);
+
+extern uint32_t bandwidth_bytes,bandwidth_ms,bandwidth_requested;
+extern int32_t bandwidth_result;
+
+extern uint32_t boot_nvs_ms,boot_wifi_init_ms,boot_wifi_start_ms,boot_web_ms,camera_init_ms,bandwidth_session;
