@@ -13,7 +13,7 @@ const journal=createBootLog();let completed=0,bootGeneration=0,bootStarted=0,boo
 const bootPhase=()=>journal.phase;
 const bootSelect=e('bootModel') as HTMLSelectElement,bootInit=e('bootInit') as HTMLButtonElement,bootStart=e('bootStart') as HTMLButtonElement;
 const logText=e('logText') as HTMLTextAreaElement,runtimeText=e('runtimeText') as HTMLTextAreaElement;
-function syncLog(){const text=journal.text();for(const area of [logText,runtimeText]){if(area===runtimeText&&e('runtimeLog').hidden)continue;const nearEnd=area.scrollHeight-area.scrollTop-area.clientHeight<35;area.value=text;if(nearEnd)area.scrollTop=area.scrollHeight;}}
+function syncLog(){const text=journal.text();for(const area of [logText,runtimeText]){if((area===runtimeText&&e('runtimeLog').hidden)||(area===logText&&e('boot').hidden))continue;const nearEnd=area.scrollHeight-area.scrollTop-area.clientHeight<35;area.value=text;if(nearEnd)area.scrollTop=area.scrollHeight;}}
 function log(level:string,message:string,detail?:any){if(journal.write(level,message,detail))syncLog();}
 function progress(p:number,label:string){bootLastProgress=Math.max(bootLastProgress,Math.min(100,Math.round(p)));(e('bootProgress') as HTMLProgressElement).value=bootLastProgress;e('bootPercent').textContent=bootLastProgress+'%';e('bootStep').textContent=label;}
 function phase(p:string){journal.setPhase(p);e('boot').dataset.phase=p;}
@@ -59,7 +59,7 @@ async function devicePerf(){
  try{const r=await fetch('/api/diagnostics',{cache:'no-store',signal:ctl.signal});if(!r.ok)throw Error('HTTP '+r.status);deviceDiag=await r.json();if(bootPhase()==='initializing')log('INFO','Diagnóstico ESP',deviceDiag);const q=e('quality') as HTMLSelectElement;
  if(!qualityBusy&&Number.isFinite(deviceDiag.jpeg_quality)){const v=String(deviceDiag.jpeg_quality);if(![...q.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent=v+' · actual';q.append(o);}q.value=v;q.disabled=false;}
  e('deviceReadout').textContent='ESP captura '+(transport==='JPEG'?deviceDiag.snapshot_capture_ms:deviceDiag.capture_wait_ms)+' ms · envío '+(transport==='JPEG'?deviceDiag.snapshot_send_ms:deviceDiag.stream_send_ms)+' ms · LCD '+deviceDiag.preview_fps+' FPS';
- }catch(err){e('deviceReadout').textContent='Diagnóstico ESP no disponible: '+String(err);}finally{clearTimeout(timeout);diagBusy=false;}
+ }catch(err){e('deviceReadout').textContent='Diagnóstico ESP no disponible: '+String(err);if(bootPhase()==='initializing')log('WARN','Diagnóstico ESP no disponible',String(err));}finally{clearTimeout(timeout);diagBusy=false;}
 }
 (e('transport') as HTMLSelectElement).onchange=()=>{if(sourceMode==='camera')void connect();};
 (e('quality') as HTMLSelectElement).onchange=async()=>{if(qualityBusy||sourceMode!=='camera')return;const q=e('quality') as HTMLSelectElement;qualityBusy=true;q.disabled=true;
@@ -114,7 +114,7 @@ bootSelect.value=Math.min(window.innerWidth,window.innerHeight)<600?'pandas':'fo
 log('INFO','PRISMA PC004B1D / inicialización disponible',{browser:navigator.userAgent,screen:[innerWidth,innerHeight],dpr:devicePixelRatio,hardwareConcurrency:navigator.hardwareConcurrency});
 bootInit.onclick=()=>void initialize();
 bootStart.onclick=()=>{
- if(bootPhase()!=='ready'||!engine||engine.ctx.gl.isContextLost())return;
+ if(bootPhase()!=='ready'||!engine)return;if(engine.ctx.gl.isContextLost()){phase('initializing');bootError('Contexto GPU perdido. Reintentá la inicialización.');return;}
  const keep=(e('bootDebug') as HTMLInputElement).checked;
  log('OK','INICIAR PSYCHO',{runtimeDebug:keep});
  journal.setLive(keep);phase('running');(e('liveDebug') as HTMLInputElement).checked=keep;
@@ -141,7 +141,7 @@ async function initialize(){
   settings();modelSelect.value=bootSelect.value;
   // Let the browser paint the loading window before shader or model work.
   await new Promise(r=>setTimeout(r,40));if(token!==bootGeneration)return;
-  void devicePerf();
+  await devicePerf();if(token!==bootGeneration)return;
   await loadModel(modelSelect.value);
   if(token!==bootGeneration||!bootLoaded||!ready){if(bootPhase()==='initializing')bootError(lastModelError||'No se pudo cargar el modelo');return;}
   const deadline=performance.now()+45000;
