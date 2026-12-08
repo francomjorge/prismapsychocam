@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys,gzip
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004B1C2'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004B1C3'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -30,7 +30,7 @@ bundle=(root/'main/web/dreamnet.mjs').read_bytes()
 assert app.find(bundle)>=0,'compiled original neural runtime missing'
 compressed=(root/'main/web/dreamnet.mjs.gz').read_bytes()
 assert gzip.decompress(compressed)==bundle and app.find(compressed)>=0,'gzip runtime missing or corrupted'
-for p in ('/stream','/api/network/bandwidth','/api/network/bandwidth-small','/api/network/ping','/api/network/radio','/prisma-psycho-cam','/lab/ui/dream.html','/lab/ui/lab.css','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
+for p in ('/stream','/api/video/start','/api/video/stop','/api/network/bandwidth','/api/network/bandwidth-small','/api/network/ping','/api/network/radio','/prisma-psycho-cam','/lab/ui/dream.html','/lab/ui/lab.css','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
     assert p.encode() in app,'missing route '+p
 assert b'/stream-reference' not in app and b'/video-test' not in app,'legacy video route still embedded'
 assert b'/lab/ui/lab.css' in app,'missing CSS route'
