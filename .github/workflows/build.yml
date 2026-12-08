@@ -1,7 +1,7 @@
-name: PC004A firmware
+name: PC004B firmware
 on:
   push:
-    branches: [build004a]
+    branches: [build004b-dreamnet]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,21 +11,29 @@ jobs:
     container: espressif/idf:v5.3.2
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare original DreamNet
+        shell: bash
+        run: bash tools/prepare_dreamnet.sh
       - name: Build and package
         shell: bash
         run: |
           . /opt/esp/idf/export.sh
           idf.py build
           cd build
-          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC004A-16MB.bin @flash_args
-          test "$(stat -c%s PRISMA-PSYCHO-PC004A-16MB.bin)" = 16777216
-          cp prisma_camera.bin PRISMA-PSYCHO-PC004A-app.bin
-          sha256sum PRISMA-PSYCHO-PC004A-*.bin > SHA256SUMS.txt
+          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC004B-16MB.bin @flash_args
+          test "$(stat -c%s PRISMA-PSYCHO-PC004B-16MB.bin)" = 16777216
+          cp prisma_camera.bin PRISMA-PSYCHO-PC004B-app.bin
+          sha256sum PRISMA-PSYCHO-PC004B-*.bin > SHA256SUMS.txt
+          cp ../dreamnet-assets.sha256 .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-PSYCHO-PC004A
+          name: PRISMA-PSYCHO-PC004B
           path: |
-            build/PRISMA-PSYCHO-PC004A-*.bin
+            build/PRISMA-PSYCHO-PC004B-*.bin
             build/SHA256SUMS.txt
             build/flasher_args.json
+            build/dreamnet-assets.sha256
           if-no-files-found: error
