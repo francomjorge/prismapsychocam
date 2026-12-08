@@ -25,3 +25,5 @@ jobs:
       - run: bash tests/visual-smoke.sh
       - if: github.ref_name == 'build004b-dreamnet'
         run: bash tests/dreamnet-smoke.sh
+      - if: github.ref_name == 'build004b-dreamnet'
+        run: bash tests/dreamnet-ui-test.sh
