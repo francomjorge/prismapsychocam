@@ -8,7 +8,7 @@ const engine=new Engine(output);try{
 engine.setSource({kind:'image',label:'test',width:64,height:64,frame:input,defaultMirror:false,dispose(){}});
 engine.setConfig({...DEFAULT_CONFIG,captureSize:64,mirror:false,processor:'off',feedback:{...DEFAULT_CONFIG.feedback,enabled:false},modelOctaves:1});
 engine.measure(1);const original=copy();
-for(const name of ['four','eyeballs']){
+for(const name of ['pandas','four','eyeballs']){
  const m=await engine.loadModel('../main/web/'+name+'.dnw');
  engine.setConfig({processor:'model',modelControls:m.controls.map((c,i)=>i===0?c.max:c.min)});
  const ms=engine.measure(1),pixels=copy(),delta=diff(original,pixels);
