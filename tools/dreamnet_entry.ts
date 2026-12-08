@@ -34,10 +34,10 @@ let deviceDiag:any=null,qualityBusy=false,diagBusy=false;
 let localUrl:string|null=null,localVideo:HTMLVideoElement|null=null,localRaf=0;
 class LatestSource implements FrameSource {
  readonly kind='camera' as const;readonly label='PRISMA OV5640';readonly defaultMirror=false;
- current:ImageBitmap|HTMLVideoElement|null=null;fresh=false;hold=false;measure=false;
+ current:ImageBitmap|HTMLVideoElement|null=null;fresh=false;hold=false;measure=false;replay=false;
  get width(){const c=this.current;return c instanceof HTMLVideoElement?c.videoWidth:c?.width||640;}
  get height(){const c=this.current;return c instanceof HTMLVideoElement?c.videoHeight:c?.height||480;}
- get frame(){if(!this.measure&&(loading||suspended||bootPhase()==='ready'||bootPhase()==='failed'||!this.fresh||!gpuReady()))return null;this.fresh=false;return this.current;}
+ get frame(){if(!this.measure&&(loading||suspended||bootPhase()==='ready'||bootPhase()==='failed'||(!this.fresh&&!this.replay)||!gpuReady()))return null;this.fresh=false;return this.current;}
  update(next:ImageBitmap|HTMLVideoElement){if(this.hold){if(next instanceof ImageBitmap)next.close();dropped++;return;}if(this.current!==next&&this.current instanceof ImageBitmap){if(this.fresh)dropped++;this.current.close();}this.current=next;this.fresh=true;}
  clear(){if(this.current instanceof ImageBitmap)this.current.close();this.current=null;this.fresh=false;}
  dispose(){this.clear();}
@@ -55,7 +55,7 @@ function accept(bytes:Uint8Array,id:number){if(id!==epoch)return;received++;rxBy
 async function connect(){if(!ready||measuring||loading||suspended||disposed||bootPhase()==='failed')return;stopCamera();stopLocal();source.clear();engine?.discardFeedback();sourceMode='camera';transport='MJPEG';lastGoodAt=0;startedAt=performance.now();engine?.start();error='';hintError='';e('hint').hidden=false;e('hint').textContent='Conectando cámara…';log('INFO','Conectando cámara',{mode:(e('transport') as HTMLSelectElement).value});const id=epoch;controller=new AbortController();const signal=controller.signal,streamCtl=new AbortController();signal.addEventListener('abort',()=>streamCtl.abort(),{once:true});let timer:number;const arm=()=>{clearTimeout(timer);timer=window.setTimeout(()=>streamCtl.abort(),3500);};const url=new URL(location.href);url.port='81';url.pathname='/stream';url.search='';url.hash='';if((e('transport') as HTMLSelectElement).value!=='jpeg'){arm();
 try{await readMjpeg(url,streamCtl.signal,(bytes:Uint8Array)=>{arm();accept(bytes,id);},()=>invalid++);}catch(err){if(signal.aborted||id!==epoch)return;error='MJPEG: '+String(err)+' · fallback JPEG';log('WARN',error);}finally{clearTimeout(timer!);}
 if(signal.aborted||id!==epoch)return;if((e('transport') as HTMLSelectElement).value==='mjpeg'){fail('MJPEG interrumpido · RECONECTAR o elegir Auto');return;}}
-if(signal.aborted||id!==epoch)return;transport='JPEG';log('INFO','Transporte JPEG directo');autoRetryAt=performance.now()+20000;while(!signal.aborted&&id===epoch){if((e('transport') as HTMLSelectElement).value==='auto'&&performance.now()>=autoRetryAt&&!loading&&!measuring&&!suspended&&!assessmentActive&&bootPhase()==='running'){void connect();return;}try{const ctl=new AbortController(),abort=()=>ctl.abort();signal.addEventListener('abort',abort,{once:true});const timeout=window.setTimeout(abort,4500);let data:Uint8Array;try{const r=await fetch('/api/frame.jpg',{cache:'no-store',signal:ctl.signal});if(!r.ok)throw Error('JPEG HTTP '+r.status);data=new Uint8Array(await r.arrayBuffer());}finally{clearTimeout(timeout);signal.removeEventListener('abort',abort);}let end=data.length-1;while(end>1&&!(data[end]===217&&data[end-1]===255))end--;if(data[0]!==255||data[1]!==216||end<=1){invalid++;await new Promise(r=>setTimeout(r,50));continue;}accept(data.subarray(0,end+1),id);await new Promise(r=>setTimeout(r,0));}catch(err){if(signal.aborted||id!==epoch)return;error=String(err);await new Promise(r=>setTimeout(r,500));}}}
+if(signal.aborted||id!==epoch)return;transport='JPEG';log('INFO','Transporte JPEG directo');autoRetryAt=performance.now()+5000;while(!signal.aborted&&id===epoch){if((e('transport') as HTMLSelectElement).value==='auto'&&performance.now()>=autoRetryAt&&!loading&&!measuring&&!suspended&&!assessmentActive&&bootPhase()==='running'){void connect();return;}try{const ctl=new AbortController(),abort=()=>ctl.abort();signal.addEventListener('abort',abort,{once:true});const timeout=window.setTimeout(abort,4500);let data:Uint8Array;try{const r=await fetch('/api/frame.jpg',{cache:'no-store',signal:ctl.signal});if(!r.ok)throw Error('JPEG HTTP '+r.status);data=new Uint8Array(await r.arrayBuffer());}finally{clearTimeout(timeout);signal.removeEventListener('abort',abort);}let end=data.length-1;while(end>1&&!(data[end]===217&&data[end-1]===255))end--;if(data[0]!==255||data[1]!==216||end<=1){invalid++;await new Promise(r=>setTimeout(r,50));continue;}accept(data.subarray(0,end+1),id);await new Promise(r=>setTimeout(r,0));}catch(err){if(signal.aborted||id!==epoch)return;error=String(err);await new Promise(r=>setTimeout(r,500));}}}
 async function devicePerf(){
  if(diagBusy||loading||suspended||disposed||sourceMode!=='camera')return;diagBusy=true;
  const ctl=new AbortController(),timeout=window.setTimeout(()=>ctl.abort(),3000);
@@ -114,7 +114,7 @@ window.addEventListener('pageshow',event=>{if(event.persisted)resume();});
 setInterval(()=>{if(disposed||suspended)return;update();if(ready&&sourceMode==='camera'&&startedAt&&performance.now()-(lastGoodAt||startedAt)>4500&&!loading&&!measuring){e('hint').textContent='Video sin frames recientes · RECONECTAR';e('hint').hidden=false;}},500);reveal();
 // Explicit startup: no camera or GPU work before INICIALIZAR.
 bootSelect.value=Math.min(window.innerWidth,window.innerHeight)<600?'pandas':'four';
-log('INFO','PRISMA PC004B1A / inicialización disponible',{browser:navigator.userAgent,screen:[innerWidth,innerHeight],dpr:devicePixelRatio,hardwareConcurrency:navigator.hardwareConcurrency});
+log('INFO','PRISMA PC004B1B / inicialización disponible',{browser:navigator.userAgent,screen:[innerWidth,innerHeight],dpr:devicePixelRatio,hardwareConcurrency:navigator.hardwareConcurrency});
 bootInit.onclick=()=>void initialize();e('bootReassess').onclick=()=>void initialize();bootSelect.onchange=()=>{if(bootPhase()==='ready'){bootStart.disabled=bootSelect.value!==modelKey;e('bootMsg').textContent=bootStart.disabled?'Modelo cambiado: RECALIBRAR antes de iniciar.':'Configuración calibrada. Listo para iniciar.';}};
 bootStart.onclick=()=>{
  if(bootPhase()!=='ready'||!engine||bootSelect.value!==modelKey)return;if(engine.ctx.gl.isContextLost()){phase('initializing');bootError('Contexto GPU perdido. Reintentá la inicialización.');return;}
@@ -122,7 +122,7 @@ bootStart.onclick=()=>{
  log('OK','INICIAR PSYCHO',{runtimeDebug:keep});
  journal.setLive(keep);phase('running');(e('liveDebug') as HTMLInputElement).checked=keep;
  e('boot').hidden=true;e('runtimeLog').hidden=!keep;syncLog();
- source.fresh=true;engine.discardFeedback();engine.start();lastAdapt=performance.now();reveal();
+ source.fresh=true;engine.discardFeedback();engine.start();void connect();lastAdapt=performance.now();reveal();
 };
 e('bootCopy').onclick=()=>void copyLog(logText);e('bootDownload').onclick=exportLog;
 e('runtimeCopy').onclick=()=>void copyLog(runtimeText);e('logClose').onclick=()=>{e('runtimeLog').hidden=true;};
@@ -154,7 +154,7 @@ async function initialize(){
      const gl=engine.ctx.gl;if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('GPU no completó correctamente el warm-up');
      bootWarmed=true;log('OK','Warm-up GPU completado',{frames:done,elapsedMs:Math.round(performance.now()-bootStarted),capture:engine.getConfig().captureSize,gpuMs:engine.status().timing.gpuMs,submitMs:engine.status().timing.cpuMs});
      await runAssessment(token);if(token!==bootGeneration||bootPhase()!=='initializing')return;
-     engine.stop();progress(100,'Inicialización y assessment completos');phase('ready');bootStart.disabled=false;bootInit.disabled=true;bootSelect.disabled=false;e('bootReassess').hidden=false;e('bootMsg').textContent='Assessment completo. Revisá los valores recomendados o recalibrá otro modelo antes de INICIAR PSYCHO.';return;
+     engine.stop();stopCamera();progress(100,'Inicialización y assessment completos');phase('ready');bootStart.disabled=false;bootInit.disabled=true;bootSelect.disabled=false;e('bootReassess').hidden=false;e('bootMsg').textContent='Assessment completo. Revisá los valores recomendados o recalibrá otro modelo antes de INICIAR PSYCHO.';return;
     }
     if(bootFirstFrame){progress(78+Math.min(3,done)*2,'Prueba GPU · '+Math.min(3,done)+'/3');}
     if(performance.now()-bootLastLog>3000){bootLastLog=performance.now();log('INFO','Warm-up',{jpeg:bootFirstFrame,submitted:displayed-bootRenderBaseline,completed:done,transport,invalid,error});}
@@ -170,13 +170,13 @@ const round=(n:number|null|undefined,d=1)=>n==null||!Number.isFinite(n)?null:Num
 function renderAssessment(){
  const tbody=e('assessmentRows');tbody.replaceChildren();
  const label:Record<string,string>={green:'BUENO',yellow:'MEDIO',red:'BAJO',unknown:'SIN DATO'};
- for(const r of assessmentRows){const tr=document.createElement('tr');const vals=[[''+(r.processor==='off'?'Original · Q'+(r.jpegQuality??'?'):r.width+'×'+r.height+' / '+r.octaves+' oct.'),''],[r.rxFps.toFixed(1),r.levels.rx],[r.outFps.toFixed(1),r.levels.out],[r.utilization==null?'—':(r.utilization*100).toFixed(0),r.levels.utilization],[r.gapP95==null?'—':r.gapP95.toFixed(0),r.levels.gap],[r.gpuMs==null?'—':r.gpuMs.toFixed(1),r.levels.gpu],[r.completionP95==null?'—':r.completionP95.toFixed(0),r.levels.completion],[r.decodeP95==null?'—':r.decodeP95.toFixed(1),r.levels.decode],[r.badRate==null?'—':(r.badRate*100).toFixed(1),r.levels.invalid],[r.poolMiB==null?'—':r.poolMiB.toFixed(1),''],[label[r.status],r.status]];for(const [value,level] of vals){const td=document.createElement('td');td.textContent=value;td.className=level?'perf-'+level:'';tr.append(td);}tbody.append(tr);}
+ for(const r of assessmentRows){const tr=document.createElement('tr');const vals=[[''+(r.processor==='off'?'Original · Q'+(r.jpegQuality??'?'):(r.isolated?'GPU local ':'En vivo ')+r.width+'×'+r.height+' / '+r.octaves+' oct.'),''],[r.isolated?'—':r.rxFps.toFixed(1),r.levels.rx],[r.outFps.toFixed(1),r.levels.out],[r.utilization==null?'—':(r.utilization*100).toFixed(0),r.levels.utilization],[r.gapP95==null?'—':r.gapP95.toFixed(0),r.levels.gap],[r.gpuMs==null?'—':r.gpuMs.toFixed(1),r.levels.gpu],[r.completionP95==null?'—':r.completionP95.toFixed(0),r.levels.completion],[r.decodeP95==null?'—':r.decodeP95.toFixed(1),r.levels.decode],[r.badRate==null?'—':(r.badRate*100).toFixed(1),r.levels.invalid],[r.poolMiB==null?'—':r.poolMiB.toFixed(1),''],[label[r.status],r.status]];for(const [value,level] of vals){const td=document.createElement('td');td.textContent=value;td.className=level?'perf-'+level:'';tr.append(td);}tbody.append(tr);}
 }
 function assertAssessment(token:number){if(token!==bootGeneration||bootPhase()!=='initializing'||disposed||suspended||engine?.ctx.gl.isContextLost())throw Error('Assessment interrumpido; reintentá con la pestaña visible');}
 async function drainAssessment(token:number){
  engine!.stop();const until=performance.now()+5000;while(fences.length){assertAssessment(token);gpuReady();if(performance.now()>until)throw Error('GPU no vació su cola');await wait(16);}
 }
-async function measureCandidate(token:number,processor:'off'|'model',size:number,octaves:number,feedback:any){
+async function measureCandidate(token:number,processor:'off'|'model',size:number,octaves:number,feedback:any,isolated=false){
  assertAssessment(token);await drainAssessment(token);assertAssessment(token);
  engine!.setConfig({processor,captureSize:size,modelOctaves:octaves,feedback:{...feedback,enabled:processor==='model'&&feedback.enabled}});engine!.discardFeedback();source.fresh=true;engine!.start();
  const warm=performance.now(),base=completed;
@@ -184,14 +184,14 @@ async function measureCandidate(token:number,processor:'off'|'model',size:number
  await drainAssessment(token);assertAssessment(token);
  const start=performance.now(),rx=totalReceived,bytes=totalBytes,decoded=totalDecoded,drop=dropped,bad=invalid,done=completed,mode=transport;
  assessmentSample={completions:[],latencies:[],decode:[],arrivals:[]};const sample=assessmentSample;
- engine!.start();source.fresh=true;
+ source.fresh=false;engine!.start();
  const windowMs=2600;
  try{while(performance.now()-start<windowMs){assertAssessment(token);gpuReady();await wait(16);}
   const duration=performance.now()-start,n=completed-done,rxCount=totalReceived-rx,st=engine!.status();
   const gaps=sample.completions.slice(1).map((t:number,i:number)=>t-sample.completions[i]);
   const rxGaps=sample.arrivals.slice(1).map((t:number,i:number)=>t-sample.arrivals[i]);
-  const row=assess({processor,model:modelKey,size,octaves,width:st.captureWidth,height:st.captureHeight,sourceWidth:source.width,sourceHeight:source.height,transport:mode,transportChanged:mode!==transport,jpegQuality:deviceDiag?.jpeg_quality??null,durationMs:round(duration),received:rxCount,decoded:totalDecoded-decoded,completed:n,rxFps:rxCount*1000/duration,outFps:n*1000/duration,invalid:invalid-bad,dropped:dropped-drop,rxKbps:round((totalBytes-bytes)*8/duration),jpegMeanBytes:rxCount?round((totalBytes-bytes)/rxCount):null,gapP95:percentile(gaps,.95),rxGapP95:percentile(rxGaps,.95),completionP50:percentile(sample.latencies,.5),completionP95:percentile(sample.latencies,.95),decodeP50:percentile(sample.decode,.5),decodeP95:percentile(sample.decode,.95),gpuMs:st.timing.gpuMs!=null&&st.timing.gpuMs>0?round(st.timing.gpuMs):null,cpuSubmitMs:round(st.timing.cpuMs),poolMiB:round(st.poolMegabytes)});
-  if(row.transportChanged){row.status='unknown';log('WARN','Transporte cambió durante la muestra; resultado no comparable');}
+  const row=assess({processor,model:modelKey,size,octaves,width:st.captureWidth,height:st.captureHeight,sourceWidth:source.width,sourceHeight:source.height,transport:isolated?'GPU LOCAL':mode,transportChanged:!isolated&&mode!==transport,isolated,jpegQuality:deviceDiag?.jpeg_quality??null,durationMs:round(duration),received:rxCount,decoded:totalDecoded-decoded,completed:n,rxFps:rxCount*1000/duration,outFps:n*1000/duration,invalid:invalid-bad,dropped:dropped-drop,rxKbps:round((totalBytes-bytes)*8/duration),jpegMeanBytes:rxCount?round((totalBytes-bytes)/rxCount):null,gapP95:percentile(gaps,.95),rxGapP95:percentile(rxGaps,.95),completionP50:percentile(sample.latencies,.5),completionP95:percentile(sample.latencies,.95),decodeP50:percentile(sample.decode,.5),decodeP95:percentile(sample.decode,.95),gpuMs:st.timing.gpuMs!=null&&st.timing.gpuMs>0?round(st.timing.gpuMs):null,cpuSubmitMs:round(st.timing.cpuMs),poolMiB:round(st.poolMegabytes)});
+  if(isolated){row.levels.rx='unknown';row.levels.utilization='unknown';row.levels.invalid='unknown';row.utilization=null;row.badRate=null;row.status=row.outFps>=18&&row.gapP95!=null&&row.gapP95<=80?'green':row.outFps>=10&&row.gapP95!=null&&row.gapP95<=150?'yellow':'red';}else if(row.transportChanged||rxCount<3){row.status='unknown';log('WARN','Muestra de fuente insuficiente o transporte cambió; no evaluar GPU por esta fila');}
   assessmentRows.push(row);renderAssessment();log('ASSESS',processor+' '+size+' px / '+octaves+' oct.',row);return row;
  }finally{assessmentSample=null;await drainAssessment(token);}
 }
@@ -206,29 +206,37 @@ async function runAssessment(token:number){
  try{
   progress(85,'Assessment · video original');let baseline=await measureCandidate(token,'off',128,1,feedback);
   const initialQuality=baseline.jpegQuality;
-  if(Number.isInteger(initialQuality)&&initialQuality>=10&&initialQuality<=40&&baseline.rxFps<18){
+  if(Number.isInteger(initialQuality)&&initialQuality>=10&&initialQuality<=40&&(baseline.rxFps<18||baseline.rxGapP95>150)){
    for(const quality of [18,24].filter(q=>q!==initialQuality)){
     assertAssessment(token);progress(85,'Assessment · JPEG '+quality);
     try{await setAssessmentQuality(token,quality);}catch(err){log('WARN','No se pudo ajustar JPEG',String(err));await devicePerf();break;}
     const candidate=await measureCandidate(token,'off',128,1,feedback);
-    if(!candidate.transportChanged&&candidate.transport===baseline.transport&&candidate.rxFps>=baseline.rxFps*1.15&&candidate.rxFps>=baseline.rxFps+2&&candidate.badRate<=Math.max(baseline.badRate??0,.01))baseline=candidate;
+    if(!candidate.transportChanged&&candidate.transport===baseline.transport&&candidate.received>=3&&candidate.rxFps>=baseline.rxFps*1.15&&candidate.rxFps>=baseline.rxFps+.5&&candidate.badRate<=Math.max(baseline.badRate??0,.01))baseline=candidate;
    }
    if(deviceDiag?.jpeg_quality!==baseline.jpegQuality)await setAssessmentQuality(token,baseline.jpegQuality);
    await devicePerf();log('ASSESS','JPEG recomendado por comparación',{initial:initialQuality,recommended:baseline.jpegQuality,rxFps:baseline.rxFps});
   }
-  for(let i=0;i<sizes.length;i++){
-   progress(86+Math.floor(i*11/sizes.length),'Assessment · '+sizes[i]+' px');
-   const row=await measureCandidate(token,'model',sizes[i],1,feedback);
-   // Avoid deliberately testing expensive sizes if two consecutive samples are already very slow.
-   const tested=assessmentRows.filter(r=>r.processor==='model');
-   if(tested.length>=2&&tested.slice(-2).every(r=>r.outFps<5)){log('WARN','Resoluciones superiores omitidas por rendimiento bajo');break;}
-  }
-  let choice=recommend(assessmentRows.filter(r=>!r.transportChanged));if(!choice)throw Error('No hubo suficientes frames para recomendar una configuración');
+  await drainAssessment(token);assertAssessment(token);
+  if(!source.current)throw Error('No hay frame válido para la prueba GPU independiente');
+  stopCamera();source.hold=true;source.replay=true;
+  log('ASSESS','GPU independiente: mismo frame local, streaming detenido');
+  try{for(let i=0;i<sizes.length;i++){
+   progress(86+Math.floor(i*10/sizes.length),'Assessment GPU local · '+sizes[i]+' px');
+   const row=await measureCandidate(token,'model',sizes[i],1,feedback,true);
+   const tested=assessmentRows.filter(r=>r.isolated);
+   if(tested.length>=2&&tested.slice(-2).every(r=>r.outFps<8)){log('WARN','Resoluciones superiores omitidas por GPU lenta');break;}
+  }}finally{source.hold=false;source.replay=false;}
+  const gpuChoice=recommend(assessmentRows.filter(r=>r.isolated));
+  if(!gpuChoice)throw Error('No hubo suficientes frames GPU para recomendar');
+  // Reopen the camera and test the chosen GPU configuration in the actual live pipeline.
+  progress(97,'Verificación en vivo · '+gpuChoice.size+' px');void connect();
+  const live=await measureCandidate(token,'model',gpuChoice.size,1,feedback);
+  const choice={...gpuChoice,live,rxFps:live.rxFps,outFps:live.outFps,transport:live.transport,jpegQuality:live.jpegQuality,status:live.status,localGpuFps:gpuChoice.outFps,localGpuMs:gpuChoice.gpuMs};
   assessmentChoice=choice;assessmentCeiling=choice.size;lastAdaptSize=choice.size;const q=e('quality') as HTMLSelectElement;if(choice.jpegQuality!=null)q.value=String(choice.jpegQuality);
   engine!.setConfig({...original,processor:'model',captureSize:choice.size,modelOctaves:choice.octaves,feedback});engine!.discardFeedback();settings();e('adaptiveState').textContent='Auto · calibrado '+choice.size+' px';adaptReason='assessment';
   const verdict=choice.status==='green'?'BUENO':choice.status==='yellow'?'MEDIO':choice.status==='red'?'BAJO':'SIN DATO';
-  const limit=baseline.rxFps<10?'Fuente lenta incluso con la configuración probada: revisar Wi-Fi, iluminación y captura.':choice.outFps<baseline.outFps*.75?'GPU limita el procesamiento. '+(modelKey==='pandas'?'Ya estás usando el modelo liviano.':'Si necesitás más fluidez, recalibrá Pandas Lite.')+'':'Fuente y GPU razonablemente equilibradas.';
-  e('assessmentSummary').className='perf-'+choice.status;e('assessmentSummary').textContent='RECOMENDADO · '+verdict+'\n'+modelKey+' · '+choice.width+'×'+choice.height+' px · '+choice.octaves+' octava\n'+choice.outFps.toFixed(1)+' FPS completos / '+choice.rxFps.toFixed(1)+' FPS recibidos\nCaptura '+choice.sourceWidth+'×'+choice.sourceHeight+' · '+choice.transport+' · JPEG '+(choice.jpegQuality??'sin dato')+'\nGPU '+(choice.gpuMs??'sin dato')+' ms · finalización P95 '+(round(choice.completionP95)??'—')+' ms · decode P95 '+(round(choice.decodeP95)??'—')+' ms\nMezcla '+Math.round(original.display.mix*100)+'% · feedback '+Math.round(feedback.previous*100)+'% · color original '+Math.round(original.colorPreservation*100)+'% (valores del preset, no optimización estética)\n'+limit;
-  log('ASSESS','Configuración recomendada',{model:modelKey,size:choice.size,width:choice.width,height:choice.height,octaves:choice.octaves,jpegQuality:choice.jpegQuality,transport:choice.transport,status:choice.status,outFps:choice.outFps,rxFps:choice.rxFps,feedback:feedback.previous,mix:original.display.mix,colorPreservation:original.colorPreservation,reason:limit});
+  const limit=(baseline.rxFps<10||choice.rxFps<10||choice.status==='unknown')?'Fuente inestable: recomendación de resolución basada en GPU local, no en la caída de red.':choice.outFps<baseline.outFps*.75?'GPU limita el procesamiento. '+(modelKey==='pandas'?'Ya estás usando el modelo liviano.':'Si necesitás más fluidez, recalibrá Pandas Lite.')+'':'Fuente y GPU razonablemente equilibradas.';
+  e('assessmentSummary').className='perf-'+choice.status;e('assessmentSummary').textContent='RECOMENDADO · '+verdict+'\n'+modelKey+' · '+choice.width+'×'+choice.height+' px · '+choice.octaves+' octava\n'+choice.localGpuFps.toFixed(1)+' FPS GPU local · '+choice.outFps.toFixed(1)+' FPS completos en vivo / '+choice.rxFps.toFixed(1)+' FPS recibidos\nCaptura '+choice.sourceWidth+'×'+choice.sourceHeight+' · '+choice.transport+' · JPEG '+(choice.jpegQuality??'sin dato')+'\nGPU '+(choice.gpuMs??'sin dato')+' ms · finalización P95 '+(round(choice.completionP95)??'—')+' ms · decode P95 '+(round(choice.decodeP95)??'—')+' ms\nMezcla '+Math.round(original.display.mix*100)+'% · feedback '+Math.round(feedback.previous*100)+'% · color original '+Math.round(original.colorPreservation*100)+'% (valores del preset, no optimización estética)\n'+limit;
+  log('ASSESS','Configuración recomendada',{model:modelKey,size:choice.size,width:choice.width,height:choice.height,octaves:choice.octaves,jpegQuality:choice.jpegQuality,transport:choice.transport,status:choice.status,outFps:choice.outFps,rxFps:choice.rxFps,feedback:feedback.previous,mix:original.display.mix,colorPreservation:original.colorPreservation,reason:limit,localGpuFps:choice.localGpuFps,localGpuMs:choice.localGpuMs});
  }finally{assessmentSample=null;assessmentActive=false;engine?.stop();}
 }
