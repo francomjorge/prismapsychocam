@@ -10,7 +10,7 @@ for i,p in enumerate(paths):
     # UI modules live at /lab/ui/ to retain ../core, ../engines and ../sources imports.
     if rel.startswith('lab/'):
         uri='/lab/ui/'+rel.removeprefix('lab/')
-        if rel=='lab/index.html': uri='/lab/ui/'
+        if rel=='lab/index.html': uri='/lab/ui/classic.html'
     data=p.read_bytes()
     mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'application/javascript; charset=utf-8'}[p.suffix]
     parts.append('static const unsigned char asset_%d[]={%s};'%(i,','.join(map(str,data))))
