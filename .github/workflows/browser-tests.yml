@@ -1,7 +1,7 @@
 name: Browser module tests
 on:
   push:
-    branches: [build001, build003a, build003a-fix, build003b, build003b1, build003b2, build004a, build004a-review, build004b-dreamnet, build004b1, build004b1-debug, build004b1-assessment, build004b1-web, build004b1-wifi, build004b1-unified]
+    branches: [build001, build003a, build003a-fix, build003b, build003b1, build003b2, build004a, build004a-review, build004b-dreamnet, build004b1, build004b1-debug, build004b1-assessment, build004b1-web, build004b1-wifi, build004b1-unified, build004b1-video-fix]
     paths:
       - 'browser/**'
       - 'tests/**'
@@ -23,7 +23,7 @@ jobs:
       - run: python3 tools/pack_lab.py browser /tmp/lab_assets.inc
 
       - run: bash tests/visual-smoke.sh
-      - if: github.ref_name == 'build004b-dreamnet' || github.ref_name == 'build004b1' || github.ref_name == 'build004b1-debug' || github.ref_name == 'build004b1-assessment' || github.ref_name == 'build004b1-web' || github.ref_name == 'build004b1-wifi' || github.ref_name == 'build004b1-unified'
+      - if: github.ref_name == 'build004b-dreamnet' || github.ref_name == 'build004b1' || github.ref_name == 'build004b1-debug' || github.ref_name == 'build004b1-assessment' || github.ref_name == 'build004b1-web' || github.ref_name == 'build004b1-wifi' || github.ref_name == 'build004b1-unified' || github.ref_name == 'build004b1-video-fix'
         run: bash tests/dreamnet-smoke.sh
-      - if: github.ref_name == 'build004b-dreamnet' || github.ref_name == 'build004b1' || github.ref_name == 'build004b1-debug' || github.ref_name == 'build004b1-assessment' || github.ref_name == 'build004b1-web' || github.ref_name == 'build004b1-wifi' || github.ref_name == 'build004b1-unified'
+      - if: github.ref_name == 'build004b-dreamnet' || github.ref_name == 'build004b1' || github.ref_name == 'build004b1-debug' || github.ref_name == 'build004b1-assessment' || github.ref_name == 'build004b1-web' || github.ref_name == 'build004b1-wifi' || github.ref_name == 'build004b1-unified' || github.ref_name == 'build004b1-video-fix'
         run: bash tests/dreamnet-ui-test.sh
