@@ -62,7 +62,7 @@ static esp_err_t status(httpd_req_t *r){
  esp_err_t result=httpd_resp_send(r,b,n); free(b); return result;
 }
 uint32_t stream_send_slow=0,stream_send_errors=0,stream_send_max_ms=0,stream_capture_sensor_ms=0,stream_sessions=0;
-uint64_t stream_send_total_ms=0,stream_capture_total_ms=0;
+uint32_t stream_send_total_ms=0,stream_capture_total_ms=0;
 static int64_t stream_tx_deadline=0;
 static int bounded_stream_send(httpd_handle_t server,int fd,const char *buf,size_t len,int flags){(void)server;if(stream_tx_deadline&&esp_timer_get_time()>=stream_tx_deadline)return HTTPD_SOCK_ERR_TIMEOUT;int n=send(fd,buf,len,flags);if(n>=0)return n;return (errno==EAGAIN||errno==EWOULDBLOCK||errno==ETIMEDOUT)?HTTPD_SOCK_ERR_TIMEOUT:HTTPD_SOCK_ERR_FAIL;}
 uint32_t stream_capture_wait_ms=0,stream_send_ms=0,snapshot_frames=0,snapshot_bytes=0,snapshot_capture_ms=0,snapshot_send_ms=0;
@@ -95,10 +95,10 @@ static esp_err_t stream(httpd_req_t *r){
   e=httpd_resp_send_chunk(r,(const char*)(jpeg+prefix-hn),len+hn);
   stream_tx_deadline=0;stream_send_ms=(uint32_t)((esp_timer_get_time()-tx+999)/1000);
   if(stream_send_ms>stream_send_max_ms)stream_send_max_ms=stream_send_ms;
-  if(stream_send_ms>100)stream_send_slow++;
+  if(stream_send_ms>100)stream_send_slow++;stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);
   if(e!=ESP_OK){stream_send_errors++;snprintf(stream_error,sizeof(stream_error),"send stalled %lu ms",(unsigned long)stream_send_ms);result=ESP_FAIL;break;}
   stream_frames++;stream_bytes+=(uint32_t)len;stream_send_total_ms+=stream_send_ms;stream_capture_total_ms+=stream_capture_wait_ms;
-  stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;
+  stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;
   if((stream_frames&3U)==0)vTaskDelay(1);
  }
  stream_tx_deadline=0;free(jpeg);stream_clients=0;stream_fps=0;xSemaphoreGive(stream_guard);return result;
