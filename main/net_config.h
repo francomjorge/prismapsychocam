@@ -16,3 +16,7 @@ uint32_t net_config_sta_disconnects(void);
 uint32_t net_config_ap_disconnects(void);
 uint16_t net_config_last_sta_reason(void);
 uint32_t net_config_sta_retries(void);
+
+uint32_t net_config_ap_start_ms(void);
+uint32_t net_config_last_association_ms(void);
+uint32_t net_config_last_dhcp_ms(void);
