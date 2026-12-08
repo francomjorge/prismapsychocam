@@ -3,7 +3,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_camera.h"
-#include "img_converters.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -28,7 +27,7 @@ char camera_capture_error[64]="not attempted";
 bool camera_preview_active=false;
 uint32_t camera_preview_frames=0,camera_preview_capture_ms=0,camera_preview_decode_ms=0,camera_preview_frame_ms=0;
 uint16_t camera_preview_fps=0;
-char camera_preview_error[64]="not started";
+char camera_preview_error[64]="disabled: web only";
 uint8_t camera_jpeg_quality=10,camera_fb_count=1;
 char camera_grab_mode[16]="when-empty";
 
@@ -40,13 +39,7 @@ const char *camera_capture_state_text(void){
  if(!camera_capture_attempted)return "pending";
  return camera_capture_ready?"ready":"error";
 }
-const char *camera_preview_state_text(void){
- if(camera_preview_active)return "active";
- if(camera_preview_frames>0)return "ready";
- if(camera_capture_ready)return "available";
- if(camera_capture_attempted)return "unavailable";
- return "pending";
-}
+const char *camera_preview_state_text(void){return "disabled";}
 void camera_preview_set_active(bool active){camera_preview_active=active;}
 
 static const char *format_name(pixformat_t f){
@@ -77,18 +70,7 @@ esp_err_t camera_capture_test(void){
  ESP_LOGI(TAG,"Capture test OK: %ux%u %s %u bytes in %u ms",camera_frame_width,camera_frame_height,camera_frame_format,(unsigned)camera_frame_bytes,(unsigned)camera_capture_ms);return ESP_OK;
 }
 
-esp_err_t camera_preview_frame(uint8_t *out,size_t out_bytes){
- if(!camera_ready||!camera_capture_ready){strlcpy(camera_preview_error,"camera/frame test not ready",sizeof(camera_preview_error));return ESP_ERR_INVALID_STATE;}
- if(!out||out_bytes<(320U*240U*2U)){strlcpy(camera_preview_error,"preview buffer too small",sizeof(camera_preview_error));return ESP_ERR_INVALID_SIZE;}
- if(!lock_camera()){strlcpy(camera_preview_error,"camera busy",sizeof(camera_preview_error));return ESP_ERR_TIMEOUT;}
- int64_t start=esp_timer_get_time();camera_fb_t *fb=esp_camera_fb_get();int64_t captured=esp_timer_get_time();camera_preview_capture_ms=(uint32_t)((captured-start+999)/1000);
- if(!fb){unlock_camera();strlcpy(camera_preview_error,"preview frame unavailable",sizeof(camera_preview_error));return ESP_FAIL;}
- if(fb->format!=PIXFORMAT_JPEG||fb->width!=640||fb->height!=480){snprintf(camera_preview_error,sizeof(camera_preview_error),"unexpected %ux%u %s",(unsigned)fb->width,(unsigned)fb->height,format_name(fb->format));esp_camera_fb_return(fb);unlock_camera();return ESP_ERR_INVALID_RESPONSE;}
- camera_frame_bytes=(uint32_t)fb->len;int64_t decode_start=esp_timer_get_time();bool ok=jpg2rgb565(fb->buf,fb->len,out,JPG_SCALE_2X);int64_t done=esp_timer_get_time();esp_camera_fb_return(fb);unlock_camera();
- camera_preview_decode_ms=(uint32_t)((done-decode_start+999)/1000);camera_preview_frame_ms=(uint32_t)((done-start+999)/1000);camera_preview_fps=camera_preview_frame_ms?((uint16_t)(1000U/camera_preview_frame_ms)):0;
- if(!ok){strlcpy(camera_preview_error,"jpeg decode failed",sizeof(camera_preview_error));return ESP_FAIL;}
- camera_preview_frames++;strlcpy(camera_preview_error,"none",sizeof(camera_preview_error));return ESP_OK;
-}
+esp_err_t camera_preview_frame(uint8_t *out,size_t out_bytes){(void)out;(void)out_bytes;return ESP_ERR_NOT_SUPPORTED;}
 
 esp_err_t camera_copy_jpeg(uint8_t *out,size_t out_bytes,size_t *jpeg_bytes,uint16_t *width,uint16_t *height,uint32_t *capture_ms){
  if(!camera_ready||!out||!jpeg_bytes)return ESP_ERR_INVALID_STATE;
