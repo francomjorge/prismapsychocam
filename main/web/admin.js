@@ -3,7 +3,7 @@ const pages={
 'GENERAL':{intro:'Resumen del appliance. Video y procesamiento exclusivamente en PSYCHO CAM.',live:['build','uptime_s','display','touch','camera','capture','stream_server','stream_clients','stream_fps'],todo:['Controller de video']},
 'DEVICE':{intro:'Identificación y memoria detectadas.',live:['model','cores','revision','flash_bytes','psram_bytes','heap_free','heap_min'],todo:[]},
 'DISPLAY & TOUCH':{intro:'CST816D filtrado: el contacto necesita varias muestras válidas; pantalla local dedicada a administración.',live:['display','touch','touch_poll_ms','touch_confirm_samples','touch_swipe_threshold_px','touch_debounce_ms','touch_taps','touch_swipes','touch_rejected'],todo:['Brillo configurable','Orientación configurable','Prueba gráfica de coordenadas','Uso del pin INT del touch']},
-'NETWORK':{intro:'AP local con administración en puerto 80 y stream MJPEG separado en puerto 81.',live:['ssid','hostname','mdns','ip','clients','stream_server','stream_port','stream_clients'],todo:['Escaneo de redes']},
+'NETWORK':{intro:'AP local. Administración y único stream MJPEG en puerto 80.',live:['ssid','hostname','mdns','ip','clients','stream_server','stream_port','stream_clients'],todo:['Escaneo de redes']},
 'ESP-NOW / NODES':{todo:['Vinculación de nodos','Canal y confirmación de comandos']},
 'STORAGE':{todo:['Montar microSD','Prueba de lectura y escritura','Archivos y espacio libre']},
 'SENSORS & POWER':{todo:['Acelerómetro y giroscopio','Voltaje de batería','Ahorro de pantalla']},
