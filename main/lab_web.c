@@ -27,7 +27,7 @@ static esp_err_t serve_lab(httpd_req_t *r){
  if(strcmp(r->uri,"/lab/models/bbc1049/four.dnw")==0)return serve_model(r,four_start,four_end);
  if(strcmp(r->uri,"/lab/models/bbc1049/eyeballs.dnw")==0)return serve_model(r,eyeballs_start,eyeballs_end);
  for(size_t i=0;i<sizeof(lab_assets)/sizeof(lab_assets[0]);i++){
-  const lab_asset_t *a=&lab_assets[i];if(strcmp(r->uri,"/prisma-psycho-cam")==0&&strcmp(a->uri,"/lab/ui/dream.html")==0){httpd_resp_set_type(r,a->mime);httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,(const char*)a->data,a->size);}
+  const lab_asset_t *a=&lab_assets[i];if((strcmp(r->uri,"/prisma-psycho-cam")==0&&strcmp(a->uri,"/lab/ui/dream.html")==0)||(strcmp(r->uri,"/lab/ui/lab.css")==0&&strcmp(a->uri,"/lab/ui/lab.css")==0)){httpd_resp_set_type(r,a->mime);httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,(const char*)a->data,a->size);}
  }
  return httpd_resp_send_err(r,HTTPD_404_NOT_FOUND,"Lab asset not found");
 }
