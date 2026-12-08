@@ -30,7 +30,7 @@ bundle=(root/'main/web/dreamnet.mjs').read_bytes()
 assert app.find(bundle)>=0,'compiled original neural runtime missing'
 compressed=(root/'main/web/dreamnet.mjs.gz').read_bytes()
 assert gzip.decompress(compressed)==bundle and app.find(compressed)>=0,'gzip runtime missing or corrupted'
-for p in ('/prisma-psycho-cam','/lab/ui/dream.html','/lab/ui/classic.html','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
+for p in ('/video-test','/stream-reference','/bandwidth','/prisma-psycho-cam','/lab/ui/dream.html','/lab/ui/classic.html','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
     assert p.encode() in app,'missing route '+p
 report={'flash_bytes':len(full),'application_bytes':len(app),'factory_free_bytes':0xc00000-len(app),'flash_sha256':hashlib.sha256(full).hexdigest(),'application_sha256':hashlib.sha256(app).hexdigest(),'models':models,'partitions':parts}
 (build/'release-verification.json').write_text(json.dumps(report,indent=2)+'\n')
