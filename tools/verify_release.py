@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
-import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004B1A'
+import hashlib,json,pathlib,struct,sys,gzip
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004B1B'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -28,7 +28,9 @@ for name,expected in [('pandas',314808),('eyeballs',4840672),('four',5198668)]:
     models[name]={'bytes':len(source),'sha256':hashlib.sha256(source).hexdigest(),'flash_offset':hex(0x10000+location)}
 bundle=(root/'main/web/dreamnet.mjs').read_bytes()
 assert app.find(bundle)>=0,'compiled original neural runtime missing'
-for p in ('/lab/ui/dream.html','/lab/ui/classic.html','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
+compressed=(root/'main/web/dreamnet.mjs.gz').read_bytes()
+assert gzip.decompress(compressed)==bundle and app.find(compressed)>=0,'gzip runtime missing or corrupted'
+for p in ('/prisma-psycho-cam','/lab/ui/dream.html','/lab/ui/classic.html','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
     assert p.encode() in app,'missing route '+p
 report={'flash_bytes':len(full),'application_bytes':len(app),'factory_free_bytes':0xc00000-len(app),'flash_sha256':hashlib.sha256(full).hexdigest(),'application_sha256':hashlib.sha256(app).hexdigest(),'models':models,'partitions':parts}
 (build/'release-verification.json').write_text(json.dumps(report,indent=2)+'\n')
