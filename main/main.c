@@ -64,8 +64,6 @@ static esp_err_t status(httpd_req_t *r){
 }
 uint32_t stream_send_slow=0,stream_send_errors=0,stream_send_max_ms=0,stream_capture_sensor_ms=0,stream_sessions=0;
 uint32_t stream_send_total_ms=0,stream_capture_total_ms=0;
-static int64_t stream_tx_deadline=0;
-static int bounded_stream_send(httpd_handle_t server,int fd,const char *buf,size_t len,int flags){(void)server;if(stream_tx_deadline&&esp_timer_get_time()>=stream_tx_deadline)return HTTPD_SOCK_ERR_TIMEOUT;int n=send(fd,buf,len,flags);if(n>=0)return n;return (errno==EAGAIN||errno==EWOULDBLOCK||errno==ETIMEDOUT)?HTTPD_SOCK_ERR_TIMEOUT:HTTPD_SOCK_ERR_FAIL;}
 uint32_t stream_capture_wait_ms=0,stream_send_ms=0,snapshot_frames=0,snapshot_bytes=0,snapshot_capture_ms=0,snapshot_send_ms=0;
 static esp_err_t snapshot(httpd_req_t *r){
  if(!camera_ready)return unavailable(r,"camera not ready");
@@ -93,9 +91,9 @@ static esp_err_t stream(httpd_req_t *r){
   char hdr[256];int hn=snprintf(hdr,sizeof(hdr),"\r\n--" PART_BOUNDARY "\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\nX-Resolution: %ux%u\r\nX-Capture-Ms: %u\r\n\r\n",(unsigned)len,w,h,(unsigned)cap_ms);
   if(hn<=0||hn>=(int)sizeof(hdr)){result=ESP_FAIL;break;}
   memcpy(jpeg+prefix-hn,hdr,hn);
-  int64_t tx=esp_timer_get_time();stream_tx_deadline=0;
+  int64_t tx=esp_timer_get_time();
   e=httpd_resp_send_chunk(r,(const char*)(jpeg+prefix-hn),len+hn);
-  stream_tx_deadline=0;stream_send_ms=(uint32_t)((esp_timer_get_time()-tx+999)/1000);
+  stream_send_ms=(uint32_t)((esp_timer_get_time()-tx+999)/1000);
   if(stream_send_ms>stream_send_max_ms)stream_send_max_ms=stream_send_ms;
   if(stream_send_ms>100){stream_send_slow++;}
   stream_frame_ms=(uint32_t)((esp_timer_get_time()-start+999)/1000);
@@ -104,7 +102,7 @@ static esp_err_t stream(httpd_req_t *r){
   stream_fps=stream_frame_ms?(uint16_t)(1000U/stream_frame_ms):0;
   if((stream_frames&3U)==0)vTaskDelay(1);
  }
- stream_tx_deadline=0;free(jpeg);stream_clients=0;stream_fps=0;xSemaphoreGive(stream_guard);return result;
+ free(jpeg);stream_clients=0;stream_fps=0;xSemaphoreGive(stream_guard);return result;
 }
 
 // JPEG-only adaptation of Espressif esp32-camera v2.0.15 README JPEG HTTP Stream.
