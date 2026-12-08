@@ -1,4 +1,5 @@
 import {analyze,track} from './detect.mjs';
+import {luminance,estimateMotion,moveTracks} from './motion.mjs';
 const p=(id,label,min,max,def,step)=>({id,label,type:'number',min,max,default:def,step});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export default Object.freeze({
@@ -9,7 +10,7 @@ export default Object.freeze({
   const read=scan.getContext('2d',{willReadFrequently:true,alpha:false}),ctx=output.getContext('2d',{alpha:false}),pen=patch.getContext('2d');
   if(!read||!ctx||!pen)throw Error('Canvas 2D unavailable');
   patch.width=128;patch.height=96;
-  let tracks=[],last=-Infinity,lastKey='',pixels=null;
+  let tracks=[],last=-Infinity,lastKey='',pixels=null,previous=null,current=null,analysisMs=0,scanInterval=125,motionState={dx:0,dy:0,confidence:0,cut:false};
   function tone(x,y){if(!pixels)return [100,100,100];const i=(clamp(Math.round(y),0,scan.height-1)*scan.width+clamp(Math.round(x),0,scan.width-1))*4;return [pixels[i],pixels[i+1],pixels[i+2]];}
   const rgb=(c,k,add=0)=>'rgb('+c.map(v=>Math.round(clamp(v*k+add,0,255))).join(',')+')';
   function eye(x,y,r,angle,strength,v,phase){
@@ -45,19 +46,21 @@ export default Object.freeze({
   return {process(frame,v){
    const w=frame.width,h=frame.height,ratio=Math.min(1,160/w,120/h),sw=Math.max(1,Math.round(w*ratio)),sh=Math.max(1,Math.round(h*ratio));
    if(output.width!==w||output.height!==h){output.width=w;output.height=h;tracks=[];last=-Infinity;}
-   if(scan.width!==sw||scan.height!==sh){scan.width=sw;scan.height=sh;tracks=[];last=-Infinity;}
+   if(scan.width!==sw||scan.height!==sh){scan.width=sw;scan.height=sh;tracks=[];last=-Infinity;previous=null;current=new Uint8Array(sw*sh);}
    ctx.globalAlpha=1;ctx.drawImage(frame.payload,0,0,w,h);
    if(v.mix===0||v.intensity===0){tracks=[];last=-Infinity;return {...frame,payload:output,backend:'Pareidolia / bypass',engine:'pareidolia'};}
    const now=frame.receivedAt,key=[v.sensitivity,v.scale,v.density,v.faces].join(',');
-   if(now-last>=125||key!==lastKey){
+   if(now-last>=scanInterval||key!==lastKey){
+    const started=performance.now();
     read.drawImage(frame.payload,0,0,sw,sh);pixels=read.getImageData(0,0,sw,sh).data;
+    if(!current||current.length!==sw*sh)current=new Uint8Array(sw*sh);luminance(pixels,current);motionState=estimateMotion(previous,current,sw,sh);tracks=moveTracks(tracks,motionState,sw,sh);if(!previous)previous=new Uint8Array(sw*sh);const tmp=previous;previous=current;current=tmp;
     const d=analyze(pixels,sw,sh,v),faces=v.faces>.04?d.faces.map(f=>({...f,kind:'face'})):[],singles=v.faces>.04?d.eyes:[...d.eyes,...d.faces.flatMap(f=>[f.a,f.b])];
     const items=[...faces,...singles.slice(0,Math.round(1+v.density*8)).map(e=>({...e,kind:'eye'}))];
-    tracks=track(tracks,items,v.persistence);last=now;lastKey=key;
+    tracks=track(tracks,items,motionState.cut?0:v.persistence);last=now;lastKey=key;analysisMs=performance.now()-started;scanInterval=Math.max(125,Math.min(350,analysisMs*5));
    }
    const phase=now*.0025;
    for(const t of tracks){const s=t.life*v.intensity*v.mix*clamp(.55+t.score*2,.55,1);if(t.kind==='face')face(t,s,v,phase);else eye(t.x,t.y,t.r,0,s,v,phase);}
-   return {...frame,payload:output,backend:'2D / CV',engine:'pareidolia',engineNote:tracks.filter(t=>t.kind==='face').length+' faces · '+tracks.filter(t=>t.kind==='eye').length+' eyes'};
-  },reset(){tracks=[];last=-Infinity;lastKey='';},dispose(){scan.width=output.width=patch.width=1;tracks=[];pixels=null;}};
+   return {...frame,payload:output,backend:'2D / CV',engine:'pareidolia',engineNote:tracks.filter(t=>t.kind==='face').length+' faces · '+tracks.filter(t=>t.kind==='eye').length+' eyes · CV '+analysisMs.toFixed(1)+' ms · '+Math.round(1000/scanInterval)+' Hz'};
+  },reset(){tracks=[];last=-Infinity;lastKey='';previous=null;},dispose(){scan.width=output.width=patch.width=1;tracks=[];pixels=null;}};
  }
 });
