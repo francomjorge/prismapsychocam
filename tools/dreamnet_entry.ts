@@ -55,10 +55,28 @@ async function pump(){if(decoding)return;decoding=true;try{while(pending){const 
 function accept(bytes:Uint8Array,id:number){if(id!==epoch)return;received++;rxBytes+=bytes.length;totalReceived++;totalBytes+=bytes.length;if(assessmentSample)assessmentSample.arrivals.push(performance.now());if(pending)dropped++;pending=bytes;pendingArrival=performance.now();void pump();}
 async function connect(){
  if(!ready||loading||measuring||disposed||suspended||!['video-starting','video-ready','running'].includes(bootPhase()))return;
- stopCamera();stopLocal();source.clear();engine?.discardFeedback();sourceMode='camera';transport='MJPEG';lastGoodAt=0;startedAt=performance.now();error='';hintError='';e('hint').hidden=false;e('hint').textContent='Conectando cámara…';
- const id=epoch;controller=new AbortController();const signal=controller.signal;const url=new URL('/stream',location.origin);let timedOut=false;const firstTimer=window.setTimeout(()=>{timedOut=true;if(id===epoch)controller?.abort();},15000);
- try{await readMjpeg(url,signal,(bytes:Uint8Array)=>{clearTimeout(firstTimer);accept(bytes,id);},()=>invalid++, (r:Response)=>log('OK','Cabecera MJPEG',{cameraInitMs:r.headers.get('X-Camera-Init-Ms'),elapsedMs:Math.round(performance.now()-startedAt)}));}
- catch(err){if((!signal.aborted||timedOut)&&id===epoch){controller=null;engine?.stop();fail('MJPEG interrumpido · '+(timedOut?'timeout primer JPEG (15 s)':String(err))+' · RECONECTAR');if(debugEnabled()){try{const r=await fetch('/api/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(r.ok){const d=await r.json();log('ERROR','ESP VIDEO',{attempts:d.video_attempts,phase:d.video_phase,initMs:d.camera_init_ms,initResult:d.video_init_result,firstCaptureMs:d.video_first_capture_ms,lastResult:d.video_last_result,server:d.stream_server_ready,clients:d.stream_clients,heap:d.internal_free,largest:d.internal_largest,reset:d.reset_reason});}}catch(e){log('WARN','Diagnóstico tras error',String(e));}}}}finally{clearTimeout(firstTimer);}
+ stopCamera();stopLocal();source.clear();engine?.stop();engine?.discardFeedback();sourceMode='camera';transport='MJPEG';lastGoodAt=0;startedAt=performance.now();error='';hintError='';e('hint').hidden=false;e('hint').textContent='Inicializando OV5640…';
+ const id=epoch,ctl=new AbortController();controller=ctl;const signal=ctl.signal;let timedOut=false,stageName='CAMERA PREPARE',timer=0;
+ const arm=(ms:number)=>{clearTimeout(timer);timer=window.setTimeout(()=>{timedOut=true;ctl.abort();},ms);};
+ try{
+  log('INFO','CAMERA PREPARE · inicialización y captura local');
+  arm(25000);
+  const r=await fetch('/api/video/start',{method:'POST',cache:'no-store',signal});
+  if(!r.ok)throw Error('HTTP '+r.status+' '+(await r.text()).slice(0,180));
+  const prepared=await r.json();clearTimeout(timer);
+  if(id!==epoch||signal.aborted)return;
+  log(prepared.ready?'OK':'ERROR','CAMERA PREPARE',prepared);
+  if(!prepared.ready)throw Error('OV5640 '+prepared.phase+' · init='+prepared.initResult+' capture='+prepared.captureResult);
+  const url=new URL('/stream',location.origin);url.port=String(prepared.streamPort);
+  stageName='MJPEG';e('hint').textContent='Cámara lista · abriendo MJPEG…';log('INFO','ABRIR MJPEG',{port:prepared.streamPort,bytes:prepared.bytes});engine?.start();
+  arm(15000);
+  await readMjpeg(url,signal,(bytes:Uint8Array)=>{clearTimeout(timer);accept(bytes,id);},()=>invalid++, (r:Response)=>log('OK','Cabecera MJPEG',{cameraInitMs:r.headers.get('X-Camera-Init-Ms'),elapsedMs:Math.round(performance.now()-startedAt)}));
+ }catch(err){
+  if((!signal.aborted||timedOut)&&id===epoch){
+   controller=null;engine?.stop();fail(stageName+' · '+(timedOut?'timeout '+(stageName==='MJPEG'?'primer JPEG (15 s)':'inicialización/captura local (25 s)'):String(err))+' · RECONECTAR');
+   if(debugEnabled()){try{const r=await fetch('/api/diagnostics',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(r.ok){const d=await r.json();log('ERROR','ESP VIDEO',{attempts:d.video_attempts,phase:d.video_phase,initMs:d.camera_init_ms,initResult:d.video_init_result,firstCaptureMs:d.video_first_capture_ms,lastResult:d.video_last_result,server:d.stream_server_ready,clients:d.stream_clients,heap:d.internal_free,largest:d.internal_largest,reset:d.reset_reason});}}catch(e){log('WARN','Diagnóstico tras error',String(e));}}
+  }
+ }finally{clearTimeout(timer);}
 }
 async function devicePerf(){
  if(diagBusy||loading||suspended||disposed||sourceMode!=='camera')return;diagBusy=true;
@@ -125,7 +143,7 @@ bootVideo.onclick=()=>{
  if(bootPhase()!=='loaded'||!engine)return;
  videoStarted=performance.now();bootFirstFrame=false;phase('video-starting');bootVideo.disabled=true;bootStart.disabled=true;
  engine.setConfig({processor:'off',feedback:{...engine.getConfig().feedback,enabled:false}});engine.discardFeedback();
- e('bootMsg').textContent='Iniciando OV5640 y video original…';log('INFO','INICIAR VIDEO');engine.start();void connect();
+ e('bootMsg').textContent='Iniciando OV5640 y video original…';log('INFO','INICIAR VIDEO');void connect();
 };
 bootStart.onclick=()=>{
  if(bootPhase()!=='video-ready'||!engine||!controller)return;
