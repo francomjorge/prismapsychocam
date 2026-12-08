@@ -115,6 +115,8 @@ setInterval(()=>{if(disposed||suspended)return;update();if(ready&&sourceMode==='
 // Explicit startup: no camera or GPU work before INICIALIZAR.
 bootSelect.value=Math.min(window.innerWidth,window.innerHeight)<600?'pandas':'four';
 log('INFO','PRISMA PC004B1B / inicialización disponible',{browser:navigator.userAgent,screen:[innerWidth,innerHeight],dpr:devicePixelRatio,hardwareConcurrency:navigator.hardwareConcurrency});
+const navTiming=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined;
+if(navTiming)log('PERF','Carga de página',{htmlMs:Math.round(navTiming.responseEnd),ttfbMs:Math.round(navTiming.responseStart-navTiming.requestStart),uiReadyMs:Math.round(performance.now()),bytes:navTiming.transferSize,resources:performance.getEntriesByType('resource').map(x=>{const r=x as PerformanceResourceTiming;return {path:new URL(r.name).pathname,ms:Math.round(r.duration),bytes:r.transferSize};})});
 bootInit.onclick=()=>void initialize();e('bootReassess').onclick=()=>void initialize();bootSelect.onchange=()=>{if(bootPhase()==='ready'){bootStart.disabled=bootSelect.value!==modelKey;e('bootMsg').textContent=bootStart.disabled?'Modelo cambiado: RECALIBRAR antes de iniciar.':'Configuración calibrada. Listo para iniciar.';}};
 bootStart.onclick=()=>{
  if(bootPhase()!=='ready'||!engine||bootSelect.value!==modelKey)return;if(engine.ctx.gl.isContextLost()){phase('initializing');bootError('Contexto GPU perdido. Reintentá la inicialización.');return;}
@@ -193,7 +195,7 @@ async function measureCandidate(token:number,processor:'off'|'model',size:number
   const row=assess({processor,model:modelKey,size,octaves,width:st.captureWidth,height:st.captureHeight,sourceWidth:source.width,sourceHeight:source.height,transport:isolated?'GPU LOCAL':mode,transportChanged:!isolated&&mode!==transport,isolated,jpegQuality:deviceDiag?.jpeg_quality??null,durationMs:round(duration),received:rxCount,decoded:isolated?0:sample.decode.length,completed:n,rxFps:rxCount*1000/duration,outFps:n*1000/duration,invalid:invalid-bad,dropped:dropped-drop,rxKbps:round((totalBytes-bytes)*8/duration),jpegMeanBytes:rxCount?round((totalBytes-bytes)/rxCount):null,gapP95:percentile(gaps,.95),rxGapP95:percentile(rxGaps,.95),completionP50:percentile(sample.latencies,.5),completionP95:percentile(sample.latencies,.95),decodeP50:percentile(sample.decode,.5),decodeP95:percentile(sample.decode,.95),gpuMs:st.timing.gpuMs!=null&&st.timing.gpuMs>0?round(st.timing.gpuMs):null,cpuSubmitMs:round(st.timing.cpuMs),poolMiB:round(st.poolMegabytes)});
   if(isolated){row.levels.rx='unknown';row.levels.utilization='unknown';row.levels.invalid='unknown';row.utilization=null;row.badRate=null;row.status=row.outFps>=18&&row.gapP95!=null&&row.gapP95<=80?'green':row.outFps>=10&&row.gapP95!=null&&row.gapP95<=150?'yellow':'red';}else if(row.transportChanged||rxCount<3){row.status='unknown';log('WARN','Muestra de fuente insuficiente o transporte cambió; no evaluar GPU por esta fila');}
   assessmentRows.push(row);renderAssessment();log('ASSESS',processor+' '+size+' px / '+octaves+' oct.',row);return row;
- }finally{assessmentSample=null;await drainAssessment(token);}
+ }finally{assessmentSample=null;await drainAssessment(token);if(!isolated)await devicePerf();}
 }
 async function setAssessmentQuality(token:number,value:number){
  assertAssessment(token);await drainAssessment(token);const ctl=new AbortController(),timer=window.setTimeout(()=>ctl.abort(),4500);
