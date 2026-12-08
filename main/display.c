@@ -68,24 +68,21 @@ static void draw(int page,int phase){
  }else if(page==0){
  tc(20,"ADMIN",3,wh);tc(64,"NETWORK / AP",2,accent);tc(94,app_ssid,1,wh);tc(116,"WIFI SECURITY",1,dim);tc(136,"OPEN",2,accent);tc(182,"WEB ADMIN",2,wh);tc(208,"192.168.4.1",2,accent);tc(250,APP_BUILD,1,dim);
  }else{
- tc(22,"CAMERA",3,wh);tc(112,camera_capture_ready?"CAMERA READY":"CAMERA NOT READY",1,accent);tc(160,"TAP FOR LIVE",2,wh);tc(210,"VGA / JPEG",1,dim);
+ tc(22,"CAMERA",3,wh);tc(112,camera_capture_ready?"CAMERA READY":"CAMERA NOT READY",1,accent);tc(158,"WEB ONLY",2,wh);tc(192,"PRISMA PSYCHO CAM",1,accent);tc(220,"192.168.4.1",2,dim);
  }
  for(int i=0;i<3;i++)rect(96+i*20,297,8,8,i==page?accent:dim);
  show();
 }
 static esp_err_t read_touch_raw(bool *pressed,int*x,int*y){uint8_t reg=2,b[5];esp_err_t e=i2c_master_write_read_device(I2C_NUM_0,0x15,&reg,1,b,5,pdMS_TO_TICKS(30));if(e!=ESP_OK)return e;uint8_t fingers=b[0]&15;*pressed=(fingers==1);*x=((b[1]&15)<<8)|b[2];*y=((b[3]&15)<<8)|b[4];if(*x>=W||*y>=H)*pressed=false;return ESP_OK;}
 static esp_err_t read_touch(bool *pressed,int*x,int*y){bool raw=false;int rx=0,ry=0;esp_err_t e=read_touch_raw(&raw,&rx,&ry);if(e!=ESP_OK)return e;if(raw){raw_release_streak=0;filtered_x=rx;filtered_y=ry;if(!filtered_touch){if(raw_press_streak<255)raw_press_streak++;if(raw_press_streak>=TOUCH_CONFIRM_SAMPLES){filtered_touch=true;raw_press_streak=0;}}}else{if(!filtered_touch&&raw_press_streak>0){touch_rejected++;raw_press_streak=0;}if(filtered_touch){if(raw_release_streak<255)raw_release_streak++;if(raw_release_streak>=TOUCH_RELEASE_SAMPLES){filtered_touch=false;raw_release_streak=0;}}else raw_release_streak=0;}*pressed=filtered_touch;*x=filtered_x;*y=filtered_y;return ESP_OK;}
-static void exit_preview(int page,int phase,bool *preview,int64_t *block_until){camera_preview_set_active(false);*preview=false;esp_err_t oe=preview_orientation(false);if(oe!=ESP_OK)ESP_LOGE("LCD","Restore orientation: %s",esp_err_to_name(oe));draw(page,phase);*block_until=esp_timer_get_time()+(int64_t)SWIPE_DEBOUNCE_MS*1000;}
 static void ui_task(void*unused){
- int page=1,phase=0,anim=0,sx=0,sy=0,lx=0,ly=0,release_misses=0;bool down=false,wait_release=false,preview=false,preview_armed=false;int64_t touch_start=0,block_until=0;draw(page,phase);gpio_set_level(1,1);
+ int page=1,sx=0,sy=0;bool down=false,wait_release=false;
+ bool last_cam=camera_ready,last_net=network_ready;draw(page,0);gpio_set_level(1,1);
+ int64_t block_until=0;
  while(1){bool touched=false;int x=0,y=0;esp_err_t e=tp_ok?read_touch(&touched,&x,&y):ESP_FAIL;int64_t now=esp_timer_get_time();
-  if(preview){
-   if(!preview_armed){if(e==ESP_OK&&!touched&&now>=block_until){preview_armed=true;down=false;release_misses=0;}esp_err_t pe=render_preview();if(pe!=ESP_OK){ESP_LOGE("LCD","Preview render: %s",esp_err_to_name(pe));exit_preview(page,phase,&preview,&block_until);}vTaskDelay(pdMS_TO_TICKS(1));continue;}
-   if(e==ESP_OK&&now>=block_until){if(touched){release_misses=0;if(!down){down=true;sx=lx=x;sy=ly=y;touch_start=now;}else{lx=x;ly=y;}}else if(down){if(++release_misses>=1){int adx=iabs_i(lx-sx),ady=iabs_i(ly-sy);int64_t held=(now-touch_start)/1000;down=false;release_misses=0;if(adx<=24&&ady<=24&&held>=TAP_MIN_MS&&held<=700){touch_taps++;exit_preview(page,phase,&preview,&block_until);preview_armed=false;vTaskDelay(pdMS_TO_TICKS(TOUCH_POLL_MS));continue;}}}}
-   esp_err_t pe=render_preview();if(pe!=ESP_OK){ESP_LOGE("LCD","Preview render: %s",esp_err_to_name(pe));exit_preview(page,phase,&preview,&block_until);preview_armed=false;down=false;release_misses=0;}vTaskDelay(pdMS_TO_TICKS(1));continue;
-  }
-  if(e==ESP_OK){if(wait_release){if(!touched){if(++release_misses>=2){wait_release=false;release_misses=0;}}else release_misses=0;}else if(now>=block_until){if(touched){release_misses=0;if(!down){down=true;sx=lx=x;sy=ly=y;touch_start=now;}else{lx=x;ly=y;int dx=x-sx,dy=y-sy,adx=iabs_i(dx),ady=iabs_i(dy);if(adx>=SWIPE_MIN_X&&adx>=ady+10&&((dx<0&&page<2)||(dx>0&&page>0))){page+=dx<0?1:-1;touch_swipes++;draw(page,phase);down=false;wait_release=true;release_misses=0;block_until=now+(int64_t)SWIPE_DEBOUNCE_MS*1000;}}}else if(down){if(++release_misses>=2){int adx=iabs_i(lx-sx),ady=iabs_i(ly-sy);int64_t held=(now-touch_start)/1000;down=false;release_misses=0;if(adx<=TAP_MAX_MOVE&&ady<=TAP_MAX_MOVE&&held>=TAP_MIN_MS&&held<=TAP_MAX_MS){if(page==2&&camera_capture_ready){esp_err_t oe=preview_orientation(true);if(oe==ESP_OK){touch_taps++;camera_preview_set_active(true);preview=true;preview_armed=false;block_until=now+(int64_t)TAP_DEBOUNCE_MS*1000;}else ESP_LOGE("LCD","Preview orientation: %s",esp_err_to_name(oe));}}}}}}
-  if(++anim>=100){anim=0;draw(page,phase);}vTaskDelay(pdMS_TO_TICKS(TOUCH_POLL_MS));
+  if(e==ESP_OK){if(wait_release){if(!touched){wait_release=false;down=false;}}else if(now>=block_until){if(touched){if(!down){down=true;sx=x;sy=y;}else{int dx=x-sx,dy=y-sy;if(iabs_i(dx)>=SWIPE_MIN_X&&iabs_i(dx)>=iabs_i(dy)+10&&((dx<0&&page<2)||(dx>0&&page>0))){page+=dx<0?1:-1;touch_swipes++;draw(page,0);down=false;wait_release=true;block_until=now+(int64_t)SWIPE_DEBOUNCE_MS*1000;}}}else down=false;}}
+  if(last_cam!=camera_ready||last_net!=network_ready){last_cam=camera_ready;last_net=network_ready;draw(page,0);}
+  vTaskDelay(pdMS_TO_TICKS(TOUCH_POLL_MS));
  }
 }
 #define TRY(expr) do{esp_err_t e=(expr);if(e!=ESP_OK)return e;}while(0)
