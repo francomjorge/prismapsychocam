@@ -31,7 +31,7 @@ export function createMjpegParser(onFrame,onInvalid=()=>{}){
 }
 export async function readMjpeg(url,signal,onFrame,onInvalid,onHeaders=()=>{}){
  const r=await fetch(url,{cache:'no-store',signal});
- if(!r.ok||!r.body)throw Error('Stream HTTP '+r.status);
+ if(!r.ok){const message=await r.text().catch(()=> '');throw Error('Stream HTTP '+r.status+' '+message.slice(0,180));}if(!r.body)throw Error('Stream sin cuerpo');
  onHeaders(r);
  const reader=r.body.getReader(),parser=createMjpegParser(onFrame,onInvalid);
  try{while(true){const {value,done}=await reader.read();if(done)throw Error('Stream cerrado');parser.push(value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
