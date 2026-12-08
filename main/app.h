@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#define APP_BUILD "PC004B.1B"
+#define APP_BUILD "PC004B.1C"
 extern char app_ssid[32], app_password[16];
 extern bool network_ready,stream_server_ready;
 extern uint16_t stream_clients,stream_fps;
@@ -39,3 +39,6 @@ void camera_preview_set_active(bool active);
 const char *camera_state_text(void);
 const char *camera_capture_state_text(void);
 const char *camera_preview_state_text(void);
+
+extern uint32_t bandwidth_bytes,bandwidth_ms,bandwidth_requested;
+extern int32_t bandwidth_result;
