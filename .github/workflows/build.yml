@@ -1,7 +1,7 @@
-name: PC004B firmware
+name: PC004B1 firmware
 on:
   push:
-    branches: [build004b-dreamnet]
+    branches: [build004b1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,18 +23,18 @@ jobs:
           . /opt/esp/idf/export.sh
           idf.py build
           cd build
-          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC004B-16MB.bin @flash_args
-          test "$(stat -c%s PRISMA-PSYCHO-PC004B-16MB.bin)" = 16777216
-          cp prisma_camera.bin PRISMA-PSYCHO-PC004B-app.bin
-          sha256sum PRISMA-PSYCHO-PC004B-*.bin > SHA256SUMS.txt
+          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC004B1-16MB.bin @flash_args
+          test "$(stat -c%s PRISMA-PSYCHO-PC004B1-16MB.bin)" = 16777216
+          cp prisma_camera.bin PRISMA-PSYCHO-PC004B1-app.bin
+          sha256sum PRISMA-PSYCHO-PC004B1-*.bin > SHA256SUMS.txt
           cp ../dreamnet-assets.sha256 .
           cd ..
           python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-PSYCHO-PC004B
+          name: PRISMA-PSYCHO-PC004B1
           path: |
-            build/PRISMA-PSYCHO-PC004B-*.bin
+            build/PRISMA-PSYCHO-PC004B1-*.bin
             build/SHA256SUMS.txt
             build/flasher_args.json
             build/dreamnet-assets.sha256
