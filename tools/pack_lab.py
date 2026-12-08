@@ -2,7 +2,7 @@
 import pathlib, sys
 root=pathlib.Path(sys.argv[1])
 out=pathlib.Path(sys.argv[2])
-paths=[*sorted((root/'lab').glob('*.html')),*sorted((root/'lab').glob('*.css')),*sorted((root/'lab').glob('*.mjs')),*sorted((root/'core').glob('*.mjs')),*sorted((root/'engines').rglob('*.mjs')),*sorted((root/'sources').rglob('*.mjs'))]
+paths=[root/'lab'/'dream.html',*sorted((root/'lab').glob('*.css')),*sorted((root/'lab').glob('*.mjs')),*sorted((root/'core').glob('*.mjs')),*sorted((root/'engines').rglob('*.mjs')),*sorted((root/'sources').rglob('*.mjs'))]
 parts=[]; rows=[]
 for i,p in enumerate(paths):
     rel=p.relative_to(root).as_posix()
