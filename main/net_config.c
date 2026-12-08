@@ -18,6 +18,10 @@ static uint8_t ap_channel=6;
 static int8_t tx_limit=80;
 static uint32_t sta_disconnects,ap_disconnects,sta_retries;
 static uint16_t last_sta_reason;
+static uint32_t ap_start_ms,last_association_ms,last_dhcp_ms;
+uint32_t net_config_ap_start_ms(void){return ap_start_ms;}
+uint32_t net_config_last_association_ms(void){return last_association_ms;}
+uint32_t net_config_last_dhcp_ms(void){return last_dhcp_ms;}
 bool net_config_use_sta(void){return configured&&!force_ap;}
 uint8_t net_config_channel(void){return ap_channel;}
 int8_t net_config_tx_power(void){return tx_limit;}
@@ -46,6 +50,9 @@ esp_err_t net_config_load(char hostname[33],const char *fallback){
 static void retry(void *arg){(void)arg;if(net_config_use_sta()){sta_retries++;esp_wifi_connect();}}
 static void reboot(void *arg){(void)arg;esp_restart();}
 static void event(void *arg,esp_event_base_t base,int32_t id,void *data){(void)arg;
+ if(base==WIFI_EVENT&&id==WIFI_EVENT_AP_START)ap_start_ms=(uint32_t)(esp_timer_get_time()/1000);
+ if(base==WIFI_EVENT&&id==WIFI_EVENT_AP_STACONNECTED){last_association_ms=(uint32_t)(esp_timer_get_time()/1000);last_dhcp_ms=0;}
+ if(base==IP_EVENT&&id==IP_EVENT_AP_STAIPASSIGNED)last_dhcp_ms=(uint32_t)(esp_timer_get_time()/1000);
  if(base==WIFI_EVENT&&id==WIFI_EVENT_AP_STADISCONNECTED)ap_disconnects++;
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){sta_disconnects++;if(data)last_sta_reason=((wifi_event_sta_disconnected_t*)data)->reason;}
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_START&&net_config_use_sta())esp_wifi_connect();
@@ -56,7 +63,7 @@ esp_err_t net_config_sta_prepare(esp_netif_t *sta){
  station=sta;esp_timer_create_args_t a={.callback=retry,.name="sta_retry"};esp_err_t e=esp_timer_create(&a,&retry_timer);if(e!=ESP_OK)return e;
  a.callback=reboot;a.name="net_reboot";if((e=esp_timer_create(&a,&reboot_timer))!=ESP_OK)return e;
  if((e=esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,event,NULL))!=ESP_OK)return e;
- if((e=esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,event,NULL))!=ESP_OK)return e;
+ if((e=esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,event,NULL))!=ESP_OK)return e;
  if(net_config_use_sta()){wifi_config_t c={0};memcpy(c.sta.ssid,ssid,strlen(ssid));memcpy(c.sta.password,password,strlen(password));c.sta.pmf_cfg.capable=true;return esp_wifi_set_config(WIFI_IF_STA,&c);}return ESP_OK;
 }
 static esp_err_t get(httpd_req_t *r){esp_netif_ip_info_t i={0};char ip[16]="";if(station&&esp_netif_get_ip_info(station,&i)==ESP_OK&&i.ip.addr)snprintf(ip,sizeof(ip),IPSTR,IP2STR(&i.ip));cJSON *j=cJSON_CreateObject();if(!j)return ESP_FAIL;cJSON_AddStringToObject(j,"sta_ip",ip);cJSON_AddStringToObject(j,"sta_ssid",ssid);cJSON_AddBoolToObject(j,"configured",configured);cJSON_AddBoolToObject(j,"ap_only",force_ap);cJSON_AddNumberToObject(j,"ap_channel",ap_channel);cJSON_AddNumberToObject(j,"tx_limit",tx_limit);int8_t power=0;wifi_mode_t mode=WIFI_MODE_NULL;uint8_t channel=0;wifi_second_chan_t second;esp_wifi_get_mode(&mode);esp_wifi_get_channel(&channel,&second);esp_wifi_get_max_tx_power(&power);cJSON_AddNumberToObject(j,"tx_effective",power);cJSON_AddNumberToObject(j,"actual_channel",channel);cJSON_AddStringToObject(j,"mode",mode==WIFI_MODE_AP?"AP":mode==WIFI_MODE_APSTA?"AP+STA":"OTHER");char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!s)return ESP_FAIL;httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t e=httpd_resp_sendstr(r,s);free(s);return e;}
