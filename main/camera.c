@@ -17,7 +17,7 @@ bool camera_expected=false;
 uint16_t camera_pid=0;
 uint8_t camera_midh=0,camera_midl=0,camera_ver=0;
 char camera_sensor_name[24]="NOT PROBED";
-char camera_error[64]="probing";
+char camera_error[64]="idle";
 bool camera_capture_attempted=false;
 bool camera_capture_ready=false;
 uint16_t camera_frame_width=0,camera_frame_height=0;
@@ -32,7 +32,7 @@ uint8_t camera_jpeg_quality=18,camera_fb_count=1;
 char camera_grab_mode[16]="when-empty";
 
 const char *camera_state_text(void){
- if(!camera_probed)return "probing";
+ if(!camera_probed)return "idle";
  return camera_ready?"ready":"error";
 }
 const char *camera_capture_state_text(void){
@@ -84,8 +84,10 @@ esp_err_t camera_copy_jpeg(uint8_t *out,size_t out_bytes,size_t *jpeg_bytes,uint
 }
 
 esp_err_t camera_start(void){
+ if(camera_ready)return ESP_OK;
  bool psram=heap_caps_get_total_size(MALLOC_CAP_SPIRAM)>0;
- camera_lock=xSemaphoreCreateMutex();if(!camera_lock)return ESP_ERR_NO_MEM;
+ if(!camera_lock)camera_lock=xSemaphoreCreateMutex();
+ if(!camera_lock)return ESP_ERR_NO_MEM;
  camera_config_t cfg={
   .pin_pwdn=17,.pin_reset=-1,.pin_xclk=8,.pin_sccb_sda=21,.pin_sccb_scl=16,
   .pin_d7=2,.pin_d6=7,.pin_d5=10,.pin_d4=14,.pin_d3=11,.pin_d2=15,.pin_d1=13,.pin_d0=12,
@@ -96,7 +98,7 @@ esp_err_t camera_start(void){
  camera_jpeg_quality=(uint8_t)cfg.jpeg_quality;camera_fb_count=(uint8_t)cfg.fb_count;strlcpy(camera_grab_mode,cfg.grab_mode==CAMERA_GRAB_LATEST?"latest":"when-empty",sizeof(camera_grab_mode));
  strlcpy(camera_sensor_name,"NOT DETECTED",sizeof(camera_sensor_name));strlcpy(camera_error,"initializing",sizeof(camera_error));
  esp_err_t e=esp_camera_init(&cfg);if(e!=ESP_OK){camera_probed=true;snprintf(camera_error,sizeof(camera_error),"%s (0x%x)",esp_err_to_name(e),(unsigned)e);ESP_LOGE(TAG,"Init failed: %s",camera_error);return e;}
- sensor_t *s=esp_camera_sensor_get();if(!s){camera_probed=true;strlcpy(camera_error,"sensor handle unavailable",sizeof(camera_error));return ESP_FAIL;}
+ sensor_t *s=esp_camera_sensor_get();if(!s){esp_camera_deinit();camera_probed=true;strlcpy(camera_error,"sensor handle unavailable",sizeof(camera_error));return ESP_FAIL;}
  camera_pid=s->id.PID;camera_midh=s->id.MIDH;camera_midl=s->id.MIDL;camera_ver=s->id.VER;camera_sensor_info_t *info=esp_camera_sensor_get_info(&s->id);
  if(info&&info->name)strlcpy(camera_sensor_name,info->name,sizeof(camera_sensor_name));else snprintf(camera_sensor_name,sizeof(camera_sensor_name),"PID %04X",camera_pid);
  camera_expected=(camera_pid==OV5640_PID);camera_ready=true;camera_probed=true;strlcpy(camera_error,"none",sizeof(camera_error));
@@ -129,4 +131,13 @@ esp_err_t camera_control_set(const char *key,int v){
  }
  unlock_camera();
  return !valid?ESP_ERR_INVALID_ARG:rc==0?ESP_OK:ESP_FAIL;
+}
+
+// Called only while stream_guard is held, with no outstanding framebuffer.
+esp_err_t camera_stop(void){
+ if(!camera_ready)return ESP_OK;
+ if(!lock_camera())return ESP_ERR_TIMEOUT;
+ esp_err_t e=esp_camera_deinit();
+ camera_ready=false;camera_probed=false;camera_capture_attempted=false;camera_capture_ready=false;
+ strlcpy(camera_error,"idle",sizeof(camera_error));unlock_camera();return e;
 }
