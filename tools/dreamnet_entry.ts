@@ -114,9 +114,9 @@ setInterval(()=>{if(disposed||suspended)return;update();if(ready&&sourceMode==='
 // Explicit startup: no camera or GPU work before INICIALIZAR.
 bootSelect.value=Math.min(window.innerWidth,window.innerHeight)<600?'pandas':'four';
 log('INFO','PRISMA PC004B1A / inicialización disponible',{browser:navigator.userAgent,screen:[innerWidth,innerHeight],dpr:devicePixelRatio,hardwareConcurrency:navigator.hardwareConcurrency});
-bootInit.onclick=()=>void initialize();e('bootReassess').onclick=()=>void initialize();
+bootInit.onclick=()=>void initialize();e('bootReassess').onclick=()=>void initialize();bootSelect.onchange=()=>{if(bootPhase()==='ready'){bootStart.disabled=bootSelect.value!==modelKey;e('bootMsg').textContent=bootStart.disabled?'Modelo cambiado: RECALIBRAR antes de iniciar.':'Configuración calibrada. Listo para iniciar.';}};
 bootStart.onclick=()=>{
- if(bootPhase()!=='ready'||!engine)return;if(engine.ctx.gl.isContextLost()){phase('initializing');bootError('Contexto GPU perdido. Reintentá la inicialización.');return;}
+ if(bootPhase()!=='ready'||!engine||bootSelect.value!==modelKey)return;if(engine.ctx.gl.isContextLost()){phase('initializing');bootError('Contexto GPU perdido. Reintentá la inicialización.');return;}
  const keep=(e('bootDebug') as HTMLInputElement).checked;
  log('OK','INICIAR PSYCHO',{runtimeDebug:keep});
  journal.setLive(keep);phase('running');(e('liveDebug') as HTMLInputElement).checked=keep;
@@ -169,7 +169,7 @@ const round=(n:number|null|undefined,d=1)=>n==null||!Number.isFinite(n)?null:Num
 function renderAssessment(){
  const tbody=e('assessmentRows');tbody.replaceChildren();
  const label:Record<string,string>={green:'BUENO',yellow:'MEDIO',red:'BAJO',unknown:'SIN DATO'};
- for(const r of assessmentRows){const tr=document.createElement('tr');const vals=[[''+(r.processor==='off'?'Original':r.width+'×'+r.height+' / '+r.octaves+' oct.'),''],[r.rxFps.toFixed(1),r.levels.rx],[r.outFps.toFixed(1),r.levels.out],[r.utilization==null?'—':(r.utilization*100).toFixed(0),r.levels.utilization],[r.gapP95==null?'—':r.gapP95.toFixed(0),r.levels.gap],[r.gpuMs==null?'—':r.gpuMs.toFixed(1),''],[label[r.status],r.status]];for(const [value,level] of vals){const td=document.createElement('td');td.textContent=value;td.className=level?'perf-'+level:'';tr.append(td);}tbody.append(tr);}
+ for(const r of assessmentRows){const tr=document.createElement('tr');const vals=[[''+(r.processor==='off'?'Original · Q'+(r.jpegQuality??'?'):r.width+'×'+r.height+' / '+r.octaves+' oct.'),''],[r.rxFps.toFixed(1),r.levels.rx],[r.outFps.toFixed(1),r.levels.out],[r.utilization==null?'—':(r.utilization*100).toFixed(0),r.levels.utilization],[r.gapP95==null?'—':r.gapP95.toFixed(0),r.levels.gap],[r.gpuMs==null?'—':r.gpuMs.toFixed(1),''],[r.completionP95==null?'—':r.completionP95.toFixed(0),''],[r.decodeP95==null?'—':r.decodeP95.toFixed(1),''],[r.badRate==null?'—':(r.badRate*100).toFixed(1),r.levels.invalid],[r.poolMiB==null?'—':r.poolMiB.toFixed(1),''],[label[r.status],r.status]];for(const [value,level] of vals){const td=document.createElement('td');td.textContent=value;td.className=level?'perf-'+level:'';tr.append(td);}tbody.append(tr);}
 }
 function assertAssessment(token:number){if(token!==bootGeneration||bootPhase()!=='initializing'||disposed||suspended||engine?.ctx.gl.isContextLost())throw Error('Assessment interrumpido; reintentá con la pestaña visible');}
 async function drainAssessment(token:number){
@@ -194,11 +194,27 @@ async function measureCandidate(token:number,processor:'off'|'model',size:number
   assessmentRows.push(row);renderAssessment();log('ASSESS',processor+' '+size+' px / '+octaves+' oct.',row);return row;
  }finally{assessmentSample=null;await drainAssessment(token);}
 }
+async function setAssessmentQuality(token:number,value:number){
+ assertAssessment(token);await drainAssessment(token);const ctl=new AbortController(),timer=window.setTimeout(()=>ctl.abort(),4500);
+ try{const r=await fetch('/api/camera',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:'quality',value}),signal:ctl.signal});if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(result.quality!==value)throw Error('El sensor no confirmó JPEG '+value);deviceDiag={...deviceDiag,jpeg_quality:result.quality};log('ASSESS','Calidad JPEG confirmada',value);await wait(350);}
+ finally{clearTimeout(timer);}
+}
 async function runAssessment(token:number){
  assessmentActive=true;e('assessment').hidden=false;e('assessmentSummary').textContent='Midiendo fuente original y modelo seleccionado. Mantené la cámara en una escena representativa.';e('bootMsg').textContent='Assessment en curso · no cierres esta pestaña';
  const original=engine!.getConfig(),feedback={...original.feedback};const sizes=modelKey==='pandas'?[64,96,128,160,192,256]:[64,80,96,128,160,192];
  try{
-  progress(85,'Assessment · video original');const baseline=await measureCandidate(token,'off',128,1,feedback);
+  progress(85,'Assessment · video original');let baseline=await measureCandidate(token,'off',128,1,feedback);
+  const initialQuality=baseline.jpegQuality;
+  if(Number.isInteger(initialQuality)&&initialQuality>=10&&initialQuality<=40&&baseline.rxFps<18){
+   for(const quality of [18,24].filter(q=>q!==initialQuality)){
+    assertAssessment(token);progress(85,'Assessment · JPEG '+quality);
+    try{await setAssessmentQuality(token,quality);}catch(err){log('WARN','No se pudo ajustar JPEG',String(err));await devicePerf();break;}
+    const candidate=await measureCandidate(token,'off',128,1,feedback);
+    if(!candidate.transportChanged&&candidate.transport===baseline.transport&&candidate.rxFps>=baseline.rxFps*1.15&&candidate.rxFps>=baseline.rxFps+2&&candidate.badRate<=Math.max(baseline.badRate??0,.01))baseline=candidate;
+   }
+   if(deviceDiag?.jpeg_quality!==baseline.jpegQuality)await setAssessmentQuality(token,baseline.jpegQuality);
+   await devicePerf();log('ASSESS','JPEG recomendado por comparación',{initial:initialQuality,recommended:baseline.jpegQuality,rxFps:baseline.rxFps});
+  }
   for(let i=0;i<sizes.length;i++){
    progress(86+Math.floor(i*11/sizes.length),'Assessment · '+sizes[i]+' px');
    const row=await measureCandidate(token,'model',sizes[i],1,feedback);
@@ -207,11 +223,11 @@ async function runAssessment(token:number){
    if(tested.length>=2&&tested.slice(-2).every(r=>r.outFps<5)){log('WARN','Resoluciones superiores omitidas por rendimiento bajo');break;}
   }
   let choice=recommend(assessmentRows.filter(r=>!r.transportChanged));if(!choice)throw Error('No hubo suficientes frames para recomendar una configuración');
-  assessmentChoice=choice;assessmentCeiling=choice.size;lastAdaptSize=choice.size;
+  assessmentChoice=choice;assessmentCeiling=choice.size;lastAdaptSize=choice.size;const q=e('quality') as HTMLSelectElement;if(choice.jpegQuality!=null)q.value=String(choice.jpegQuality);
   engine!.setConfig({...original,processor:'model',captureSize:choice.size,modelOctaves:choice.octaves,feedback});engine!.discardFeedback();settings();e('adaptiveState').textContent='Auto · calibrado '+choice.size+' px';adaptReason='assessment';
   const verdict=choice.status==='green'?'BUENO':choice.status==='yellow'?'MEDIO':choice.status==='red'?'BAJO':'SIN DATO';
-  const limit=baseline.rxFps<10?'Fuente lenta: probar JPEG 18/24 y revisar Wi-Fi.':choice.outFps<baseline.outFps*.75?'GPU limita el procesamiento. Si necesitás más fluidez, recalibrá Pandas Lite.':'Fuente y GPU razonablemente equilibradas.';
-  e('assessmentSummary').className='perf-'+choice.status;e('assessmentSummary').textContent='RECOMENDADO · '+verdict+'\n'+modelKey+' · '+choice.width+'×'+choice.height+' px · '+choice.octaves+' octava\n'+choice.outFps.toFixed(1)+' FPS completos / '+choice.rxFps.toFixed(1)+' FPS recibidos\nCaptura '+choice.sourceWidth+'×'+choice.sourceHeight+' · '+choice.transport+' · JPEG '+(choice.jpegQuality??'sin dato')+'\n'+limit;
+  const limit=baseline.rxFps<10?'Fuente lenta incluso con la configuración probada: revisar Wi-Fi, iluminación y captura.':choice.outFps<baseline.outFps*.75?'GPU limita el procesamiento. Si necesitás más fluidez, recalibrá Pandas Lite.':'Fuente y GPU razonablemente equilibradas.';
+  e('assessmentSummary').className='perf-'+choice.status;e('assessmentSummary').textContent='RECOMENDADO · '+verdict+'\n'+modelKey+' · '+choice.width+'×'+choice.height+' px · '+choice.octaves+' octava\n'+choice.outFps.toFixed(1)+' FPS completos / '+choice.rxFps.toFixed(1)+' FPS recibidos\nCaptura '+choice.sourceWidth+'×'+choice.sourceHeight+' · '+choice.transport+' · JPEG '+(choice.jpegQuality??'sin dato')+'\nGPU '+(choice.gpuMs??'sin dato')+' ms · finalización P95 '+(round(choice.completionP95)??'—')+' ms · decode P95 '+(round(choice.decodeP95)??'—')+' ms\nMezcla '+Math.round(original.display.mix*100)+'% · feedback '+Math.round(feedback.previous*100)+'% · color original '+Math.round(original.colorPreservation*100)+'% (valores del preset, no optimización estética)\n'+limit;
   log('ASSESS','Configuración recomendada',{model:modelKey,size:choice.size,width:choice.width,height:choice.height,octaves:choice.octaves,jpegQuality:choice.jpegQuality,transport:choice.transport,status:choice.status,outFps:choice.outFps,rxFps:choice.rxFps,feedback:feedback.previous,mix:original.display.mix,colorPreservation:original.colorPreservation,reason:limit});
  }finally{assessmentSample=null;assessmentActive=false;engine?.stop();}
 }
