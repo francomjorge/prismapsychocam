@@ -13,6 +13,7 @@ static esp_err_t serve_model(httpd_req_t *r,const unsigned char *start,const uns
  return httpd_resp_send_chunk(r,NULL,0);
 }
 static esp_err_t serve_lab(httpd_req_t *r){
+ if(strcmp(r->uri,"/lab/ui/")==0){httpd_resp_set_status(r,"302 Found");httpd_resp_set_hdr(r,"Location","/lab/ui/dream.html");return httpd_resp_send(r,NULL,0);}
  if(strcmp(r->uri,"/lab/ui/dreamnet.mjs")==0){httpd_resp_set_type(r,"application/javascript; charset=utf-8");httpd_resp_set_hdr(r,"Cache-Control","no-store");return httpd_resp_send(r,(const char*)dreamnet_start,dreamnet_end-dreamnet_start);}
  if(strcmp(r->uri,"/lab/models/bbc1049/pandas.dnw")==0)return serve_model(r,pandas_start,pandas_end);
  if(strcmp(r->uri,"/lab/models/bbc1049/four.dnw")==0)return serve_model(r,four_start,four_end);
