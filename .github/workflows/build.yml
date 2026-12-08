@@ -28,6 +28,8 @@ jobs:
           cp prisma_camera.bin PRISMA-PSYCHO-PC004B-app.bin
           sha256sum PRISMA-PSYCHO-PC004B-*.bin > SHA256SUMS.txt
           cp ../dreamnet-assets.sha256 .
+          cd ..
+          python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
           name: PRISMA-PSYCHO-PC004B
@@ -36,4 +38,5 @@ jobs:
             build/SHA256SUMS.txt
             build/flasher_args.json
             build/dreamnet-assets.sha256
+            build/release-verification.json
           if-no-files-found: error
