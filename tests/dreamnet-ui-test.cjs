@@ -34,7 +34,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
  // A rejected model request must not kill the active Pandas session.
  await page.route('**/lab/models/**/four.dnw',r=>r.fulfill({status:503,body:'test failure'}));
  await page.locator('#model').selectOption('four');await page.waitForFunction(()=>!document.querySelector('#model').disabled&&document.querySelector('#model').value==='pandas',{},{timeout:90000});
+ // The actual browser lifecycle should retain the model and release/reopen the source.
+ const beforeSuspend=requests;
+ await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+ await page.waitForTimeout(350);
+ const atSuspend=requests;await page.waitForTimeout(350);assert.equal(requests,atSuspend,'snapshot requests continued after pagehide');
+ await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+ await page.waitForFunction(()=>document.querySelector('#hint').hidden,{},{timeout:90000});
+ assert.ok(requests>beforeSuspend,'camera did not resume');
+ assert.equal(await page.locator('#model').inputValue(),'pandas');
  assert.equal(errors.length,0,errors.join('\n'));
- console.log('UI_PASS original three models, MJPEG multipart + JPEG fallback, transport, JPEG quality, sliders, A/B, failed-load recovery; stream requests='+streamRequests+'; snapshot requests='+requests);
+ console.log('UI_PASS original three models, MJPEG multipart + JPEG fallback, transport, JPEG quality, sliders, A/B, failed-load recovery, pagehide/pageshow; stream requests='+streamRequests+'; snapshot requests='+requests);
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
