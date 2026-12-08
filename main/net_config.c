@@ -73,6 +73,7 @@ static esp_err_t save(httpd_req_t *r){
  httpd_resp_set_type(r,"application/json");return httpd_resp_sendstr(r,"{\"saved\":true,\"reboot\":true}");
 }
 static esp_err_t radio_save(httpd_req_t *r){
+ char type[64];if(httpd_req_get_hdr_value_str(r,"Content-Type",type,sizeof(type))!=ESP_OK||strncmp(type,"application/json",16)!=0)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"JSON required");
  if(r->content_len==0||r->content_len>256)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid length");
  char b[257];size_t n=0;while(n<r->content_len){int k=httpd_req_recv(r,b+n,r->content_len-n);if(k<=0)return ESP_FAIL;n+=k;}b[n]=0;
  cJSON *j=cJSON_ParseWithLength(b,n+1);if(!j)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid JSON");
