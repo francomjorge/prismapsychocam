@@ -29,9 +29,10 @@ export function createMjpegParser(onFrame,onInvalid=()=>{}){
  }
  return {push};
 }
-export async function readMjpeg(url,signal,onFrame,onInvalid){
+export async function readMjpeg(url,signal,onFrame,onInvalid,onHeaders=()=>{}){
  const r=await fetch(url,{cache:'no-store',signal});
  if(!r.ok||!r.body)throw Error('Stream HTTP '+r.status);
+ onHeaders(r);
  const reader=r.body.getReader(),parser=createMjpegParser(onFrame,onInvalid);
  try{while(true){const {value,done}=await reader.read();if(done)throw Error('Stream cerrado');parser.push(value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
