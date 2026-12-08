@@ -28,7 +28,7 @@ bool camera_preview_active=false;
 uint32_t camera_preview_frames=0,camera_preview_capture_ms=0,camera_preview_decode_ms=0,camera_preview_frame_ms=0;
 uint16_t camera_preview_fps=0;
 char camera_preview_error[64]="disabled: web only";
-uint8_t camera_jpeg_quality=10,camera_fb_count=1;
+uint8_t camera_jpeg_quality=18,camera_fb_count=1;
 char camera_grab_mode[16]="when-empty";
 
 const char *camera_state_text(void){
@@ -90,7 +90,7 @@ esp_err_t camera_start(void){
   .pin_pwdn=17,.pin_reset=-1,.pin_xclk=8,.pin_sccb_sda=21,.pin_sccb_scl=16,
   .pin_d7=2,.pin_d6=7,.pin_d5=10,.pin_d4=14,.pin_d3=11,.pin_d2=15,.pin_d1=13,.pin_d0=12,
   .pin_vsync=6,.pin_href=4,.pin_pclk=9,.xclk_freq_hz=20000000,.ledc_timer=LEDC_TIMER_0,.ledc_channel=LEDC_CHANNEL_0,
-  .pixel_format=PIXFORMAT_JPEG,.frame_size=FRAMESIZE_VGA,.jpeg_quality=10,.fb_count=2,.fb_location=CAMERA_FB_IN_PSRAM,.grab_mode=CAMERA_GRAB_LATEST,.sccb_i2c_port=-1
+  .pixel_format=PIXFORMAT_JPEG,.frame_size=FRAMESIZE_VGA,.jpeg_quality=18,.fb_count=2,.fb_location=CAMERA_FB_IN_PSRAM,.grab_mode=CAMERA_GRAB_LATEST,.sccb_i2c_port=-1
  };
  if(!psram){cfg.fb_location=CAMERA_FB_IN_DRAM;cfg.fb_count=1;cfg.grab_mode=CAMERA_GRAB_WHEN_EMPTY;}
  camera_jpeg_quality=(uint8_t)cfg.jpeg_quality;camera_fb_count=(uint8_t)cfg.fb_count;strlcpy(camera_grab_mode,cfg.grab_mode==CAMERA_GRAB_LATEST?"latest":"when-empty",sizeof(camera_grab_mode));
