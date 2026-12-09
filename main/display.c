@@ -69,7 +69,7 @@ static void draw(int page,int phase){
  for(int y=-34;y<=34;y++)for(int x=-65;x<=65;x++){int ay=y<0?-y:y;int edge=34*(65*65-x*x)/(65*65);int d=x*x+y*y;if((ay>=edge-1&&ay<=edge+1)||(d>=100&&d<=144)||(d>=400&&d<=484)||(d>=900&&d<=1024)||d<=25)rect(120+x,83+y,1,1,accent);}
  tc(136,"PRISMA",4,wh);tc(177,"PSYCHO CAM",2,accent);tc(207,lan?"LAN CONNECTED":net_config_use_sta()?"CONNECTING WI-FI":"AP MODE",1,accent);tc(224,ip,2,wh);tc(249,host,1,wh);tc(270,camera_ready?"CAMERA READY":"CAMERA NOT READY",1,dim);
  }else if(page==0){
- tc(20,"ADMIN",3,wh);tc(64,lan?"NETWORK / LAN":"NETWORK / AP",2,accent);tc(94,app_ssid,1,wh);tc(120,ip,2,wh);tc(145,host,1,wh);tc(182,"WEB ADMIN",2,wh);tc(208,lan?"LAN / ROUTER":"192.168.4.1 (AP)",1,accent);tc(250,APP_BUILD,1,dim);
+ tc(20,"ADMIN",3,wh);tc(64,lan?"NETWORK / LAN":"NETWORK / AP",2,accent);tc(94,app_ssid,1,wh);tc(120,ip,2,wh);tc(145,host,1,wh);tc(182,"WEB ADMIN",2,wh);tc(208,"192.168.4.1 (AP)",1,accent);tc(250,APP_BUILD,1,dim);
  }else{
  tc(22,"CAMERA",3,wh);tc(112,camera_capture_ready?"CAMERA READY":"CAMERA NOT READY",1,accent);tc(158,"WEB ONLY",2,wh);tc(192,"PRISMA PSYCHO CAM",1,accent);tc(220,ip,2,dim);
  }

@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R3'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R4'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -34,3 +34,10 @@ assert b'/stream-reference' not in app and b'/api/video/start' not in app,'exper
 report={'flash_bytes':len(full),'application_bytes':len(app),'factory_free_bytes':0xc00000-len(app),'flash_sha256':hashlib.sha256(full).hexdigest(),'application_sha256':hashlib.sha256(app).hexdigest(),'models':models,'partitions':parts}
 (build/'release-verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print('RELEASE_PASS',json.dumps(report))
+
+# R4 diagnostic invariant: Wi-Fi mode is established once at boot, not during scan or DHCP.
+net=(root/'main/net_config.c').read_text()
+main=(root/'main/main.c').read_text()
+assert 'esp_wifi_set_mode' not in net and 'esp_netif_create_default_wifi_sta' not in net
+assert main.count('esp_wifi_set_mode(')==1 and 'esp_wifi_set_mode(WIFI_MODE_APSTA)' in main
+print('WIFI_FIXED_MODE_PASS')
