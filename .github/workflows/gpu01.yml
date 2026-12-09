@@ -1,0 +1,31 @@
+name: GPU01 local benchmark
+on:
+  push:
+    branches: [gpu01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('bench/gpu01.html').read_text()
+          Path('/tmp/gpu01.mjs').write_text(s.split('<script type="module">')[1].split('</script>')[0])
+          PY
+          node --check /tmp/gpu01.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PRISMA-GPU01
+          path: |
+            bench/gpu01.html
+            bench/INICIAR-GPU01.bat
+            bench/README-GPU01.txt
+          if-no-files-found: error
