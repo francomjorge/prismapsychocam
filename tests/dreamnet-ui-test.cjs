@@ -27,6 +27,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
  await page.waitForFunction(()=>document.querySelector('#bootLog').value.includes('PRIMER FRAME PSYCHO'),{},{timeout:60000});
  assert.equal(streams,1);assert.equal(diag,0);assert.equal(snapshots,0);
  await page.locator('#stage').dispatchEvent('pointermove');await page.locator('#settings').click();
+ const stageNo=Number(fs.readFileSync('tools/static-stage.txt','utf8'));
+ await page.locator('#visualMode').selectOption('static');
+ await page.waitForFunction(()=>document.querySelector('#readout').textContent.includes('STATIC'+String(stageNo)),{},{timeout:90000});
+ const stats=()=>page.locator('#readout').textContent().then(s=>JSON.parse(s.split('\n').find(l=>l.startsWith('{'))));
+ await page.waitForFunction(()=>{const m=document.querySelector('#readout').textContent.match(/\"inferences\":(\d+)/);return m&&Number(m[1])>=1;},{},{timeout:90000});
+ await page.waitForTimeout(3200);const first=await stats();await page.waitForTimeout(1800);const second=await stats();assert.ok(second.presents>first.presents,'cached presentation did not continue');assert.ok(second.skipped>0);if(stageNo>=2)assert.ok(second.inferences-first.inferences<=1,'quiet scene should settle');
+ if(stageNo>=2){const moved=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=160;c.height=120;const x=c.getContext('2d');x.fillStyle='#365946';x.fillRect(0,0,160,120);x.fillStyle='#ffffff';x.fillRect(0,0,90,95);return c.toDataURL('image/jpeg',.9).split(',')[1];}),'base64');fs.writeFileSync('/tmp/prisma-ui-next.jpg',moved);fs.renameSync('/tmp/prisma-ui-next.jpg','/tmp/prisma-ui-jpeg.jpg');await page.waitForFunction(n=>{const m=document.querySelector('#readout').textContent.match(/\"inferences\":(\d+)/);return m&&Number(m[1])>n;},second.inferences,{timeout:90000});}
+ assert.equal(streams,1,'switching to STATIC must reuse stream');
+ if(stageNo>=4)assert.ok(await page.locator('#staticControls select').count());
+ if(stageNo>=5)assert.ok(await page.locator('#staticControls').textContent().then(s=>s.includes('Relieve aparente')));
+ await page.locator('#visualMode').selectOption('full');assert.equal(streams,1);
+ console.log('STATIC_PASS stage='+stageNo+' cached frames='+second.skipped+' inferences='+second.inferences);
  await page.locator('#runtimeDebug').uncheck();const before=diag;await page.waitForTimeout(4000);assert.equal(diag,before);
  await page.locator('#advanced input').first().evaluate(el=>{el.value='64';el.dispatchEvent(new Event('input'));});
  await page.locator('#model').selectOption('four');await page.waitForFunction(()=>document.querySelectorAll('#modelControls input').length===4,{},{timeout:90000});
