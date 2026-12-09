@@ -22,18 +22,18 @@ async function refresh(){if(busy)return;busy=true;const ctl=new AbortController(
 document.querySelector('#refresh').onclick=refresh;render();refresh();
 
 // Independent network configuration panel, attached only to Network view.
-const netPanel=document.createElement('section');netPanel.className='card';netPanel.hidden=true;netPanel.innerHTML='<h3>Red y nombre</h3><p>AP solo para configuración o recuperación. Cuando recibe IP del router, el AP se apaga.</p><p id="netState"></p><h3>Radio / estabilidad</h3><p id="radioState"></p><label>Canal AP <select id="radioChannel"><option>1</option><option>6</option><option>11</option></select></label><p><label>Potencia máxima solicitada <select id="radioPower"><option value="44">11 dBm</option><option value="60">15 dBm</option><option value="72">18 dBm</option><option value="80">20 dBm (límite regional)</option></select></label></p><p><label><input type="checkbox" id="radioOnly"> AP exclusivo (conserva datos STA)</label></p><p>Con red guardada inicia directamente en STA. Si no logra obtener IP, abre el AP de recuperación.</p><button id="radioSave">Guardar radio y reiniciar</button><p id="radioResult"></p><label>Hostname <input id="netHost" maxlength="32" pattern="[a-z0-9-]+"></label><p><button id="netScan">Escanear redes</button> <select id="netNetworks" aria-label="Redes disponibles"><option value="">Seleccionar red</option></select></p><p id="scanState"></p><p id="selectedNetwork">Seleccioná una red de la lista.</p><p><label>SSID manual <input id="manualSsid" maxlength="32" autocomplete="off"></label></p><p><label>Clave de Wi-Fi <input id="netPass" type="password" maxlength="63" autocomplete="new-password"></label></p><p>Seleccioná una red y escribí solamente su clave. Para borrar la red usá Olvidar Wi-Fi.</p><button id="netLoad">Consultar estado</button> <button id="netSave">Guardar y conectar</button> <button id="netForget">Olvidar Wi-Fi y reiniciar</button><p id="netResult"></p>';document.querySelector('article').append(netPanel);
+const netPanel=document.createElement('section');netPanel.className='card';netPanel.hidden=true;netPanel.innerHTML='<h3>Red y nombre</h3><p>AP solo para configuración o recuperación. Cuando recibe IP del router, el AP se apaga.</p><p id="netState"></p><h3>Radio / estabilidad</h3><p id="radioState"></p><label>Canal AP <select id="radioChannel"><option>1</option><option>6</option><option>11</option></select></label><p><label>Potencia máxima solicitada <select id="radioPower"><option value="44">11 dBm</option><option value="60">15 dBm</option><option value="72">18 dBm</option><option value="80">20 dBm (límite regional)</option></select></label></p><p><label><input type="checkbox" id="radioOnly"> AP exclusivo (conserva datos STA)</label></p><p>Con red guardada inicia directamente en STA. Si no logra obtener IP, abre el AP de recuperación.</p><button id="radioSave">Guardar radio y reiniciar</button><p id="radioResult"></p><label>Hostname <input id="netHost" maxlength="32" pattern="[a-z0-9-]+"></label><p><button id="netScan">Escanear redes</button> <select id="netNetworks" aria-label="Redes disponibles"><option value="">Seleccionar red</option></select></p><p id="scanState"></p><p id="selectedNetwork">Seleccioná una red de la lista.</p><p><label>Clave de Wi-Fi <input id="netPass" type="password" maxlength="63" autocomplete="new-password"></label></p><p>Seleccioná una red y escribí solamente su clave. Para borrar la red usá Olvidar Wi-Fi.</p><button id="netLoad">Consultar estado</button> <button id="netSave">Probar conexión y guardar</button> <button id="netForget">Olvidar Wi-Fi y reiniciar</button><p id="netResult"></p>';document.querySelector('article').append(netPanel);
 const el=id=>document.getElementById(id);let selectedSsid='',selectionDirty=false,netSaving=false;function showSelected(){el('selectedNetwork').textContent=selectedSsid?'Red seleccionada: '+selectedSsid:'Seleccioná una red de la lista.';el('netSave').disabled=netSaving||!selectedSsid;}async function netLoad(quiet=false){
  const b=el('netLoad');b.disabled=true;if(!quiet)el('netResult').textContent='Consultando estado del appliance…';
  try{
   const r=await fetch('/api/network',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP '+r.status);
   const n=await r.json();if(!el('netHost').value)el('netHost').value=n.hostname||state?.hostname||'';
-  if(!selectionDirty&&!netSaving){selectedSsid=n.sta_ssid||'';el('manualSsid').value=selectedSsid;showSelected();}
+  if(!selectionDirty&&!netSaving){selectedSsid=n.sta_ssid||'';showSelected();}
   el('radioChannel').value=String(n.ap_channel);el('radioPower').value=String(n.tx_limit);el('radioOnly').checked=!!n.ap_only;
   el('radioState').textContent=n.mode+' · Canal '+n.actual_channel+' · '+(n.tx_effective/4)+' dBm';
   const stateText=n.sta_connected?'LAN CONECTADA · '+n.sta_ip:n.sta_associated?'Asociado · esperando DHCP':n.configured&&!n.ap_only?'Conectando / recuperación AP · motivo '+n.sta_reason+' · reintentos '+n.sta_retries:'AP de configuración';
   el('netState').textContent=stateText+' · Red guardada: '+(n.sta_ssid||'ninguna')+' · '+n.hostname+'.local · AP '+(n.ap_active?'ACTIVO':'APAGADO')+' · AP DHCP '+n.ap_dhcp_ms+' ms · cortes AP '+n.ap_disconnects;
-  if(!quiet)el('netResult').textContent='Consulta OK · '+new Date().toLocaleTimeString();
+  if(!quiet)el('netResult').textContent=n.test_state===3?'Prueba OK · IP '+n.test_ip+' · guardado':n.test_state===4?'Prueba fallida · motivo '+n.test_error:n.test_state===2?'Asociado · esperando DHCP':n.test_state===1?'Probando conexión…':'Consulta OK · '+new Date().toLocaleTimeString();
   return n;
  }catch(e){if(!quiet)el('netResult').textContent='Consulta fallida: '+e.message+' · verificá que sigas conectado al appliance.';return null;}
  finally{b.disabled=false;}
@@ -43,15 +43,23 @@ async function netSave(forget){
  if(!forget&&!ssid){el('netResult').textContent='Seleccioná una red primero';return;}
  if(!forget&&password.length>0&&password.length<8){el('netResult').textContent='La clave debe tener entre 8 y 63 caracteres, o vacía si la red es abierta.';return;}
  netSaving=true;showSelected();el('netForget').disabled=true;el('netScan').disabled=true;el('radioSave').disabled=true;
- el('netResult').textContent='Guardando configuración…';
+ el('netResult').textContent=forget?'Olvidando red…':'Probando conexión al router…';
  try{
   if(!el('netHost').value){const n=await netLoad(true);if(!n)throw Error('No se pudo obtener el hostname');}
   const r=await fetch('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hostname:el('netHost').value,ssid,password,forget}),signal:AbortSignal.timeout(8000)});
-  if(!r.ok)throw Error(await r.text());const ack=await r.json();if(!ack.saved)throw Error('El appliance no confirmó guardado');
-  el('netPass').value='';el('netResult').textContent=forget?'Red olvidada. El appliance reinicia en modo AP.':'Guardado confirmado. Reinicia en 3 s. Mirá la IP LAN en el LCD; el AP se apaga al recibir IP. Volvé a tu Wi-Fi habitual y usá la IP LAN que muestra el LCD.';
-  await new Promise(resolve=>setTimeout(resolve,12000));
-  const n=await netLoad(true);
-  if(n)el('netResult').textContent=n.sta_connected?'LAN conectada: '+n.sta_ip+' · '+n.hostname+'.local':forget?'AP listo para configurar':'Aún en AP de recuperación. Consultá estado y motivo de desconexión; si es necesario volvé a ingresar la clave.';
+  if(!r.ok)throw Error(await r.text());const ack=await r.json();
+  if(forget){if(!ack.saved)throw Error('No se confirmó el borrado');el('netPass').value='';el('netResult').textContent='Red olvidada. Reiniciando en AP.';return;}
+  if(!ack.testing)throw Error('No se confirmó el inicio de prueba');
+  const deadline=Date.now()+65000;
+  while(Date.now()<deadline){
+   await new Promise(resolve=>setTimeout(resolve,1000));
+   const n=await netLoad(true);
+   if(!n){el('netResult').textContent='Cambio de canal Wi-Fi posible. Reconectá al AP para consultar el resultado o mirá la pantalla.';continue;}
+   if(n.test_state===3){el('netPass').value='';el('netResult').textContent='ÉXITO: IP '+n.test_ip+' · DHCP confirmado · red guardada. Volvé a tu Wi-Fi habitual y usá esa IP.';return;}
+   if(n.test_state===4){el('netResult').textContent='FALLÓ: motivo '+n.test_error+' · no se guardó la nueva red. Revisá clave y DHCP del router.';return;}
+   el('netResult').textContent=n.test_state===2?'Wi-Fi asociado · esperando IP del router…':'Probando asociación y autenticación…';
+  }
+  el('netResult').textContent='Resultado no confirmado desde navegador. Consultá estado o mirá el LCD antes de repetir.';
  }catch(e){el('netResult').textContent='No confirmado: '+e.message+' · consultá el estado antes de volver a guardar.';}
  finally{netSaving=false;el('netForget').disabled=false;el('netScan').disabled=false;el('radioSave').disabled=false;showSelected();}
 }el('radioSave').onclick=async()=>{if(!confirm('Guardar radio y reiniciar? La conexión Wi-Fi se interrumpirá.'))return;try{const r=await fetch('/api/network/radio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ap_channel:Number(el('radioChannel').value),tx_limit:Number(el('radioPower').value),ap_only:el('radioOnly').checked})});if(!r.ok)throw Error(await r.text());el('radioResult').textContent='Guardado. Reconectar al AP después del reinicio.';}catch(err){el('radioResult').textContent=String(err);}};el('netLoad').onclick=()=>netLoad();el('netSave').onclick=()=>netSave(false);el('netForget').onclick=()=>netSave(true);nav.addEventListener('click',()=>{netPanel.hidden=current!=='NETWORK';if(current==='NETWORK')netLoad();});
@@ -97,7 +105,7 @@ nav.addEventListener('click',()=>{assessmentPanel.hidden=current!=='NETWORK';if(
 window.addEventListener('pagehide',()=>netAbort?.abort());
 
 // Scan only on explicit request; leave existing video APIs and transports untouched.
-el('netNetworks').onchange=()=>{if(el('netNetworks').value){selectedSsid=el('netNetworks').value;el('manualSsid').value=selectedSsid;selectionDirty=true;showSelected();el('netPass').focus();}};el('manualSsid').oninput=()=>{selectedSsid=el('manualSsid').value;selectionDirty=true;showSelected();};showSelected();
+el('netNetworks').onchange=()=>{if(el('netNetworks').value){selectedSsid=el('netNetworks').value;selectionDirty=true;showSelected();el('netPass').focus();}};showSelected();
 el('netScan').onclick=async()=>{
  const button=el('netScan'), status=el('scanState'), select=el('netNetworks');if(netSaving)return;button.disabled=true;el('netSave').disabled=true;status.textContent='Buscando redes de 2.4 GHz…';
  try{
