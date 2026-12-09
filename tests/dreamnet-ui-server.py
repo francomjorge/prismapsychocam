@@ -13,6 +13,8 @@ class Handler(SimpleHTTPRequestHandler):
             part=b"\r\n--prismapcamera\r\nContent-Type: image/jpeg\r\nContent-Length: "+str(len(jpeg)).encode()+b"\r\n\r\n"+jpeg
             try:
                 while True:
+                    jpeg=Path("/tmp/prisma-ui-jpeg.jpg").read_bytes()
+                    part=b"\r\n--prismapcamera\r\nContent-Type: image/jpeg\r\nContent-Length: "+str(len(jpeg)).encode()+b"\r\n\r\n"+jpeg
                     self.wfile.write(part);self.wfile.flush();sleep(.1)
             except (BrokenPipeError,ConnectionResetError): pass
             return
