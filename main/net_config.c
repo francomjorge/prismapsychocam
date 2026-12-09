@@ -72,9 +72,11 @@ static void scan_worker(void *unused){
   if(!records){esp_wifi_clear_ap_list();e=ESP_ERR_NO_MEM;}
   else {e=esp_wifi_scan_get_ap_records(&count,records);
    if(e==ESP_OK)for(int j=0;j<count;j++){
-    if(!records[j].ssid[0])continue;bool duplicate=false;
+    if(!records[j].ssid[0]) { continue; }
+    bool duplicate=false;
     for(int k=0;k<result.count;k++)if(!strncmp(result.items[k].ssid,(char*)records[j].ssid,32))duplicate=true;
-    if(duplicate)continue;net_scan_item_t *item=&result.items[result.count++];
+    if(duplicate) { continue; }
+    net_scan_item_t *item=&result.items[result.count++];
     memcpy(item->ssid,records[j].ssid,32);item->ssid[32]=0;item->rssi=records[j].rssi;item->open=records[j].authmode==WIFI_AUTH_OPEN;
    }free(records);
   }
