@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004BR1'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-LAN01'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -31,6 +31,7 @@ assert app.find(bundle)>=0,'compiled original neural runtime missing'
 for p in ('/stream','/prisma-psycho-cam','/api/network/ping','/api/network/bandwidth','/api/network/bandwidth-small','/api/network/radio','/lab/ui/dream.html','/lab/ui/lab.css','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
     assert p.encode() in app,'missing route '+p
 assert b'/stream-reference' not in app and b'/api/video/start' not in app,'experimental transport present'
+assert b'LAN01' in app and b'WI-FI SETUP' in app,'LAN01 identity or setup missing'
 report={'flash_bytes':len(full),'application_bytes':len(app),'factory_free_bytes':0xc00000-len(app),'flash_sha256':hashlib.sha256(full).hexdigest(),'application_sha256':hashlib.sha256(app).hexdigest(),'models':models,'partitions':parts}
 (build/'release-verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print('RELEASE_PASS',json.dumps(report))
