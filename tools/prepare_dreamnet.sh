@@ -11,6 +11,10 @@ fi
 git -C "$upstream" fetch --depth=1 origin "$revision"
 git -C "$upstream" checkout --detach FETCH_HEAD
 test "$(git -C "$upstream" rev-parse HEAD)" = "$revision"
+# Always reset only the pinned upstream checkout; never the repository.
+git -C "$upstream" reset --hard "$revision"
+stage="$(cat tools/static-stage.txt)"
+python3 tools/patch_static.py "$upstream" "$stage"
 npx --yes --package=esbuild@0.24.2 esbuild tools/dreamnet_entry.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=main/web/dreamnet.mjs
 cp "$upstream/public/models/four.dnw" main/web/four.dnw
 cp "$upstream/public/models/eyeballs.dnw" main/web/eyeballs.dnw
