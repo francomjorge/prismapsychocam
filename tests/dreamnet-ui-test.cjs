@@ -29,7 +29,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
  await page.locator('#stage').dispatchEvent('pointermove');await page.locator('#settings').click();
  const stageNo=Number(fs.readFileSync('tools/static-stage.txt','utf8'));
  await page.locator('#visualMode').selectOption('static');
- await page.waitForFunction(()=>document.querySelector('#readout').textContent.includes('STATIC'+String(stageNo)),{},{timeout:90000});
+ await page.waitForFunction(n=>document.querySelector('#readout').textContent.includes('STATIC'+String(n)),stageNo,{timeout:90000});
  const stats=()=>page.locator('#readout').textContent().then(s=>JSON.parse(s.split('\n').find(l=>l.startsWith('{'))));
  await page.waitForFunction(()=>{const m=document.querySelector('#readout').textContent.match(/\"inferences\":(\d+)/);return m&&Number(m[1])>=1;},{},{timeout:90000});
  await page.waitForTimeout(3200);const first=await stats();await page.waitForTimeout(1800);const second=await stats();assert.ok(second.presents>first.presents,'cached presentation did not continue');assert.ok(second.skipped>0);if(stageNo>=2)assert.ok(second.inferences-first.inferences<=1,'quiet scene should settle');
