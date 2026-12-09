@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-PC004BR1'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-STATIC2-R2'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -28,6 +28,8 @@ for name,expected in [('pandas',314808),('eyeballs',4840672),('four',5198668)]:
     models[name]={'bytes':len(source),'sha256':hashlib.sha256(source).hexdigest(),'flash_offset':hex(0x10000+location)}
 bundle=(root/'main/web/dreamnet.mjs').read_bytes()
 assert app.find(bundle)>=0,'compiled original neural runtime missing'
+assert b'STATIC2 R2' in bundle and b'BUILD STATIC2 R2' in app and b'visualMode' in app,'release identity mismatch'
+assert b'uExpansion' in bundle and b'uTransition' in bundle,'animated compositor missing'
 for p in ('/stream','/prisma-psycho-cam','/api/network/ping','/api/network/bandwidth','/api/network/bandwidth-small','/api/network/radio','/lab/ui/dream.html','/lab/ui/lab.css','/lab/models/bbc1049/pandas.dnw','/lab/models/bbc1049/eyeballs.dnw','/lab/models/bbc1049/four.dnw'):
     assert p.encode() in app,'missing route '+p
 assert b'/stream-reference' not in app and b'/api/video/start' not in app,'experimental transport present'
