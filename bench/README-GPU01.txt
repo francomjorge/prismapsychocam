@@ -1,11 +1,7 @@
-PRISMA GPU01 | Windows
-=====================
-No flashear nada. No necesita cámara, red PSYCHO ni internet.
-1. Descomprimir esta carpeta.
-2. Ejecutar INICIAR-GPU01.bat (requiere Python 3).
-3. Si no abre, ir a http://localhost:8765/gpu01.html en Brave.
-4. Cerrar pestañas PSYCHO y otras cargas gráficas. Conectar la PC a corriente.
-5. Ejecutar benchmark y descargar PRISMA-GPU01.json.
-6. Enviar ese JSON para comparar.
-7. Ctrl+C en la consola para cerrar el servidor local.
-CPU reference / WebGL2 / WebGPU all use the same FP32 3x3 convolution with 16 input and 16 output channels, ReLU and zero padding. Report median of seven batches of three kernels; compilation and validation readback excluded. Includes submission and GPU synchronization. Not a full DreamNet performance estimate. MRT test intentionally limited to 1/2/4 for four output groups. FP16 and tiled kernels are subsequent experiments. Localhost is required for WebGPU.
+PRISMA GPU01 R2 | Windows
+No flashear nada. Requiere Python 3 y Brave/Chrome.
+Descomprimir, ejecutar INICIAR-GPU01.bat, abrir http://localhost:8765/gpu01.html.
+Cerrar PSYCHO y otras cargas GPU, conectar la PC a corriente.
+Ejecutar y exportar PRISMA-GPU01-R2.json.
+Corrección: WebGL2 fence + readPixels, WebGPU onSubmittedWorkDone, GPU timestamps si válidos.
+Misma convolución FP32 3x3 16->16 en todos los kernels, verificada contra CPU. Cinco lotes de ocho ejecuciones. Wall incluye sincronización; ms GPU excluye parte del overhead y puede no estar disponible. La variante tiled vec4 usa memoria compartida y procesa cuatro canales por invocación. No es DreamNet completo.
