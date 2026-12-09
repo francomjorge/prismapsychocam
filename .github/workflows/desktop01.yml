@@ -1,0 +1,60 @@
+name: DESKTOP01 Windows x64
+on:
+  push:
+    branches: [desktop01]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch original pinned models
+        shell: pwsh
+        run: |
+          git init .desktop-upstream
+          git -C .desktop-upstream remote add origin https://github.com/joyhughes/waking-dream.git
+          git -C .desktop-upstream fetch --depth=1 origin bbc104957c522c4db95a94eb4b1ea86f5fa4d834
+          if ($LASTEXITCODE -ne 0) { throw "Fetch failed" }
+          git -C .desktop-upstream checkout --detach FETCH_HEAD
+          if ((git -C .desktop-upstream rev-parse HEAD) -ne "bbc104957c522c4db95a94eb4b1ea86f5fa4d834") { throw "Unexpected upstream" }
+      - name: Convert original models and compare numerically
+        shell: pwsh
+        run: |
+          python -m pip install numpy==2.2.6 onnx==1.17.0 onnxruntime==1.22.0
+          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
+          python desktop/tools/export_dnw.py .desktop-upstream/public/models .desktop-models
+          if ($LASTEXITCODE -ne 0) { throw "DNW conversion or validation failed" }
+      - name: Publish modular Windows application
+        shell: pwsh
+        run: |
+          dotnet publish desktop/Prisma.Desktop/Prisma.Desktop.csproj -c Release -r win-x64 --self-contained true -o dist/PRISMA-DESKTOP01
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
+          New-Item -ItemType Directory dist/PRISMA-DESKTOP01/models | Out-Null
+          Copy-Item .desktop-models/* dist/PRISMA-DESKTOP01/models
+          Copy-Item desktop/README-DESKTOP01.txt dist/PRISMA-DESKTOP01/
+          foreach ($f in @("PRISMA.exe","Prisma.Camera.dll","Prisma.DreamNet.dll","Prisma.Effects.dll","onnxruntime.dll","DirectML.dll")) {
+            if (-not (Test-Path "dist/PRISMA-DESKTOP01/$f")) { throw "Missing runtime $f" }
+          }
+      - name: Run CPU model and multipart self-test
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path dist/PRISMA-DESKTOP01/PRISMA.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          Get-Content dist/PRISMA-DESKTOP01/self-test.json
+          if ($p.ExitCode -ne 0) { throw "Self-test failed" }
+          Push-Location dist/PRISMA-DESKTOP01
+          Get-ChildItem -Recurse -File | ForEach-Object { $h = Get-FileHash $_.FullName -Algorithm SHA256; "$($h.Hash.ToLower())  $($_.FullName.Substring((Get-Location).Path.Length+1))" } | Set-Content SHA256SUMS.txt
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PRISMA-DESKTOP01-win-x64
+          path: dist/PRISMA-DESKTOP01/
+          if-no-files-found: error
