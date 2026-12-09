@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R4'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R5'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -35,9 +35,13 @@ report={'flash_bytes':len(full),'application_bytes':len(app),'factory_free_bytes
 (build/'release-verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print('RELEASE_PASS',json.dumps(report))
 
-# R4 diagnostic invariant: Wi-Fi mode is established once at boot, not during scan or DHCP.
+# Verify the provisioning contract and that scan never switches modes.
 net=(root/'main/net_config.c').read_text()
 main=(root/'main/main.c').read_text()
-assert 'esp_wifi_set_mode' not in net and 'esp_netif_create_default_wifi_sta' not in net
-assert main.count('esp_wifi_set_mode(')==1 and 'esp_wifi_set_mode(WIFI_MODE_APSTA)' in main
-print('WIFI_FIXED_MODE_PASS')
+scan=net.split('static void scan_worker',1)[1].split('esp_err_t net_config_scan_start',1)[0]
+assert 'esp_wifi_set_mode' not in scan and 'esp_netif_create_default_wifi_sta' not in net
+assert 'if(use_sta)ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA))' in main
+assert 'if(net_config_sta_ip(ip)){esp_err_t e=esp_wifi_set_mode(WIFI_MODE_STA)' in net
+assert 'if(!net_config_sta_ip(ip)){esp_err_t e=esp_wifi_set_mode(WIFI_MODE_APSTA)' in net
+assert 'net_config_sta_ip(sta_ip)' in (root/'main/display.c').read_text()
+print('WIFI_PROVISIONING_SOURCE_PASS')

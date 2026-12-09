@@ -62,14 +62,14 @@ static esp_err_t render_preview(void){int64_t start=esp_timer_get_time();esp_err
 static void draw(int page,int phase){
  (void)phase;
  char sta_ip[16],host[40];bool lan=net_config_sta_ip(sta_ip);snprintf(host,sizeof(host),"%s.local",app_hostname());
- const char *ip=lan?sta_ip:network_ready?"192.168.4.1":"NETWORK ERROR";
+ bool ap_on=net_config_ap_active();const char *ip=lan?sta_ip:ap_on?"192.168.4.1":network_ready?"NO IP YET":"NETWORK ERROR";
  uint16_t wh=rgb(240,240,240),accent=rgb(215,198,162),dim=rgb(100,100,100);
  rect(0,0,W,H,rgb(16,16,16));
  if(page==1){
  for(int y=-34;y<=34;y++)for(int x=-65;x<=65;x++){int ay=y<0?-y:y;int edge=34*(65*65-x*x)/(65*65);int d=x*x+y*y;if((ay>=edge-1&&ay<=edge+1)||(d>=100&&d<=144)||(d>=400&&d<=484)||(d>=900&&d<=1024)||d<=25)rect(120+x,83+y,1,1,accent);}
- tc(136,"PRISMA",4,wh);tc(177,"PSYCHO CAM",2,accent);tc(207,lan?"LAN CONNECTED":net_config_use_sta()?"CONNECTING WI-FI":"AP MODE",1,accent);tc(224,ip,2,wh);tc(249,host,1,wh);tc(270,camera_ready?"CAMERA READY":"CAMERA NOT READY",1,dim);
+ tc(136,"PRISMA",4,wh);tc(177,"PSYCHO CAM",2,accent);tc(207,lan?"LAN CONNECTED":ap_on?"AP SETUP / RECOVERY":"CONNECTING WI-FI",1,accent);tc(224,ip,2,wh);tc(249,host,1,wh);tc(270,camera_ready?"CAMERA READY":"CAMERA NOT READY",1,dim);
  }else if(page==0){
- tc(20,"ADMIN",3,wh);tc(64,lan?"NETWORK / LAN":"NETWORK / AP",2,accent);tc(94,app_ssid,1,wh);tc(120,ip,2,wh);tc(145,host,1,wh);tc(182,"WEB ADMIN",2,wh);tc(208,"192.168.4.1 (AP)",1,accent);tc(250,APP_BUILD,1,dim);
+ tc(20,"ADMIN",3,wh);tc(64,lan?"NETWORK / LAN":"NETWORK / AP",2,accent);tc(94,lan?"ROUTER CONNECTED":ap_on?app_ssid:"CONNECTING WI-FI",1,wh);tc(120,ip,2,wh);tc(145,host,1,wh);tc(182,"WEB ADMIN",2,wh);tc(208,lan?"LAN / ROUTER":ap_on?"AP SETUP":"WAITING FOR IP",1,accent);tc(250,APP_BUILD,1,dim);
  }else{
  tc(22,"CAMERA",3,wh);tc(112,camera_capture_ready?"CAMERA READY":"CAMERA NOT READY",1,accent);tc(158,"WEB ONLY",2,wh);tc(192,"PRISMA PSYCHO CAM",1,accent);tc(220,ip,2,dim);
  }
@@ -81,10 +81,10 @@ static esp_err_t read_touch(bool *pressed,int*x,int*y){bool raw=false;int rx=0,r
 static void ui_task(void*unused){
  int page=1,sx=0,sy=0;bool down=false,wait_release=false;
  bool last_cam=camera_ready,last_net=network_ready;draw(page,0);gpio_set_level(1,1);
- int64_t block_until=0,last_ip_check=0;char last_ip[16]="";
+ int64_t block_until=0,last_ip_check=0;char last_ip[16]="";bool last_ap=net_config_ap_active();
  while(1){bool touched=false;int x=0,y=0;esp_err_t e=tp_ok?read_touch(&touched,&x,&y):ESP_FAIL;int64_t now=esp_timer_get_time();
   if(e==ESP_OK){if(wait_release){if(!touched){wait_release=false;down=false;}}else if(now>=block_until){if(touched){if(!down){down=true;sx=x;sy=y;}else{int dx=x-sx,dy=y-sy;if(iabs_i(dx)>=SWIPE_MIN_X&&iabs_i(dx)>=iabs_i(dy)+10&&((dx<0&&page<2)||(dx>0&&page>0))){page+=dx<0?1:-1;touch_swipes++;draw(page,0);down=false;wait_release=true;block_until=now+(int64_t)SWIPE_DEBOUNCE_MS*1000;}}}else down=false;}}
-  if(now-last_ip_check>=500000){last_ip_check=now;char current_ip[16];net_config_sta_ip(current_ip);if(strcmp(last_ip,current_ip)){strlcpy(last_ip,current_ip,sizeof(last_ip));draw(page,0);}}
+  if(now-last_ip_check>=500000){last_ip_check=now;char current_ip[16];net_config_sta_ip(current_ip);bool ap_now=net_config_ap_active();if(strcmp(last_ip,current_ip)||ap_now!=last_ap){last_ap=ap_now;strlcpy(last_ip,current_ip,sizeof(last_ip));draw(page,0);}}
   if(last_cam!=camera_ready||last_net!=network_ready){last_cam=camera_ready;last_net=network_ready;draw(page,0);}
   vTaskDelay(pdMS_TO_TICKS(TOUCH_POLL_MS));
  }

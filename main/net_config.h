@@ -26,3 +26,5 @@ typedef struct {int state,count;esp_err_t error;net_scan_item_t items[NET_SCAN_M
 bool net_config_sta_ip(char ip[16]);
 void net_config_scan_snapshot(net_scan_view_t *out);
 esp_err_t net_config_scan_start(void);
+
+bool net_config_ap_active(void);
