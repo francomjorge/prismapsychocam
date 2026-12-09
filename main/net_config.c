@@ -52,6 +52,10 @@ static bool radio_busy=false;
 static volatile bool sta_has_ip=false;
 bool net_config_ap_active(void){return ap_active;}
 static volatile bool saving=false;
+static volatile int test_state=0; // 0 idle, 1 associating, 2 DHCP, 3 saved, 4 failed
+static volatile int test_error=0;
+static char test_ip[16];
+typedef struct {char ssid[33],pass[64],host[33];} pending_wifi_t;
 static bool scan_busy(void){portENTER_CRITICAL(&scan_lock);bool b=scan_active;portEXIT_CRITICAL(&scan_lock);return b;}
 static bool radio_claim(void){portENTER_CRITICAL(&scan_lock);bool ok=!scan_active&&!radio_busy;if(ok)radio_busy=true;portEXIT_CRITICAL(&scan_lock);return ok;}
 static void radio_release(void){portENTER_CRITICAL(&scan_lock);radio_busy=false;portEXIT_CRITICAL(&scan_lock);}
@@ -157,7 +161,53 @@ esp_err_t net_config_sta_prepare(esp_netif_t *sta){
  if(xTaskCreate(wifi_control,"wifi_control",4096,NULL,3,NULL)!=pdPASS)return ESP_ERR_NO_MEM;
  return ESP_OK;
 }
-static esp_err_t get(httpd_req_t *r){char ip[16]="";net_config_sta_ip(ip);cJSON *j=cJSON_CreateObject();if(!j)return ESP_FAIL;cJSON_AddStringToObject(j,"sta_ip",ip);cJSON_AddStringToObject(j,"sta_ssid",ssid);cJSON_AddStringToObject(j,"hostname",app_hostname());cJSON_AddBoolToObject(j,"configured",configured);cJSON_AddBoolToObject(j,"sta_associated",sta_associated);cJSON_AddBoolToObject(j,"sta_connected",ip[0]!=0);cJSON_AddBoolToObject(j,"ap_active",ap_active);cJSON_AddNumberToObject(j,"sta_reason",last_sta_reason);cJSON_AddNumberToObject(j,"sta_retries",sta_retries);cJSON_AddBoolToObject(j,"saving",saving);cJSON_AddNumberToObject(j,"ap_start_ms",ap_start_ms);cJSON_AddNumberToObject(j,"ap_association_ms",last_association_ms);cJSON_AddNumberToObject(j,"ap_dhcp_ms",last_dhcp_ms);cJSON_AddNumberToObject(j,"ap_disconnects",ap_disconnects);cJSON_AddNumberToObject(j,"sta_disconnects",sta_disconnects);cJSON_AddBoolToObject(j,"ap_only",force_ap);cJSON_AddNumberToObject(j,"ap_channel",ap_channel);cJSON_AddNumberToObject(j,"tx_limit",tx_limit);int8_t power=0;wifi_mode_t mode=WIFI_MODE_NULL;uint8_t channel=0;wifi_second_chan_t second;esp_wifi_get_mode(&mode);esp_wifi_get_channel(&channel,&second);esp_wifi_get_max_tx_power(&power);cJSON_AddNumberToObject(j,"tx_effective",power);cJSON_AddNumberToObject(j,"actual_channel",channel);cJSON_AddStringToObject(j,"mode",mode==WIFI_MODE_AP?"AP":mode==WIFI_MODE_APSTA?"AP+STA":mode==WIFI_MODE_STA?"STA":"OTHER");char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!s)return ESP_FAIL;httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t e=httpd_resp_sendstr(r,s);free(s);return e;}
+static void test_worker(void *arg){
+ pending_wifi_t *p=arg;
+ esp_err_t e=ESP_OK;wifi_mode_t old_mode=WIFI_MODE_NULL;wifi_config_t old_config={0},candidate={0};
+ bool had_config=esp_wifi_get_config(WIFI_IF_STA,&old_config)==ESP_OK;
+ esp_wifi_get_mode(&old_mode);
+ // The normal controller is paused by saving; retain AP during the trial.
+ if(old_mode!=WIFI_MODE_APSTA)e=esp_wifi_set_mode(WIFI_MODE_APSTA);
+ if(e==ESP_OK){
+  esp_wifi_disconnect();vTaskDelay(pdMS_TO_TICKS(500));
+  sta_has_ip=false;sta_associated=false;last_sta_reason=0;
+  memcpy(candidate.sta.ssid,p->ssid,strlen(p->ssid));memcpy(candidate.sta.password,p->pass,strlen(p->pass));
+  candidate.sta.pmf_cfg.capable=true;candidate.sta.scan_method=WIFI_ALL_CHANNEL_SCAN;
+  e=esp_wifi_set_config(WIFI_IF_STA,&candidate);
+  if(e==ESP_OK)e=esp_wifi_connect();
+ }
+ if(e==ESP_OK){
+  int64_t start=esp_timer_get_time();char ip[16];
+  e=ESP_ERR_TIMEOUT;
+  while(esp_timer_get_time()-start<30000000){
+   if(sta_associated)test_state=2;
+   wifi_ap_record_t ap_info={0};
+   if(net_config_sta_ip(ip)&&esp_wifi_sta_get_ap_info(&ap_info)==ESP_OK&&!strncmp((char*)ap_info.ssid,p->ssid,32)){
+    strlcpy(test_ip,ip,sizeof(test_ip));e=ESP_OK;break;
+   }
+   if(last_sta_reason&&!sta_associated)break;
+   vTaskDelay(pdMS_TO_TICKS(200));
+  }
+ }
+ if(e==ESP_OK){
+  nvs_handle_t nv;e=nvs_open("psycho_net",NVS_READWRITE,&nv);
+  if(e==ESP_OK){e=nvs_set_str(nv,"host",p->host);if(e==ESP_OK)e=nvs_set_str(nv,"ssid",p->ssid);if(e==ESP_OK)e=nvs_set_str(nv,"pass",p->pass);if(e==ESP_OK)e=nvs_set_u8(nv,"ap_only",0);if(e==ESP_OK)e=nvs_commit(nv);nvs_close(nv);}
+ }
+ if(e==ESP_OK){
+  strlcpy(ssid,p->ssid,sizeof(ssid));strlcpy(password,p->pass,sizeof(password));configured=true;force_ap=false;
+  test_state=3;ESP_LOGI(TAG,"Wi-Fi trial passed, DHCP IP %s, saved",test_ip);
+  // Leave recovery AP and HTTP polling alive long enough for user to read IP.
+  vTaskDelay(pdMS_TO_TICKS(20000));
+  if(strcmp(p->host,app_hostname()))esp_timer_start_once(reboot_timer,1000000);
+ }else{
+  test_error=last_sta_reason?last_sta_reason:(int)e;ESP_LOGW(TAG,"Wi-Fi trial failed: %s, reason=%u",esp_err_to_name(e),(unsigned)last_sta_reason);
+  esp_wifi_disconnect();vTaskDelay(pdMS_TO_TICKS(300));
+  if(had_config)esp_wifi_set_config(WIFI_IF_STA,&old_config);
+  sta_has_ip=false;sta_associated=false;connecting=false;test_state=4;
+ }
+ memset(p,0,sizeof(*p));free(p);radio_release();saving=false;vTaskDelete(NULL);
+}
+static esp_err_t get(httpd_req_t *r){char ip[16]="";net_config_sta_ip(ip);cJSON *j=cJSON_CreateObject();if(!j)return ESP_FAIL;cJSON_AddStringToObject(j,"sta_ip",ip);cJSON_AddStringToObject(j,"sta_ssid",ssid);cJSON_AddStringToObject(j,"hostname",app_hostname());cJSON_AddBoolToObject(j,"configured",configured);cJSON_AddBoolToObject(j,"sta_associated",sta_associated);cJSON_AddBoolToObject(j,"sta_connected",ip[0]!=0);cJSON_AddBoolToObject(j,"ap_active",ap_active);cJSON_AddNumberToObject(j,"sta_reason",last_sta_reason);cJSON_AddNumberToObject(j,"sta_retries",sta_retries);cJSON_AddBoolToObject(j,"saving",saving);cJSON_AddNumberToObject(j,"test_state",test_state);cJSON_AddNumberToObject(j,"test_error",test_error);cJSON_AddStringToObject(j,"test_ip",test_state==3?test_ip:"");cJSON_AddNumberToObject(j,"ap_start_ms",ap_start_ms);cJSON_AddNumberToObject(j,"ap_association_ms",last_association_ms);cJSON_AddNumberToObject(j,"ap_dhcp_ms",last_dhcp_ms);cJSON_AddNumberToObject(j,"ap_disconnects",ap_disconnects);cJSON_AddNumberToObject(j,"sta_disconnects",sta_disconnects);cJSON_AddBoolToObject(j,"ap_only",force_ap);cJSON_AddNumberToObject(j,"ap_channel",ap_channel);cJSON_AddNumberToObject(j,"tx_limit",tx_limit);int8_t power=0;wifi_mode_t mode=WIFI_MODE_NULL;uint8_t channel=0;wifi_second_chan_t second;esp_wifi_get_mode(&mode);esp_wifi_get_channel(&channel,&second);esp_wifi_get_max_tx_power(&power);cJSON_AddNumberToObject(j,"tx_effective",power);cJSON_AddNumberToObject(j,"actual_channel",channel);cJSON_AddStringToObject(j,"mode",mode==WIFI_MODE_AP?"AP":mode==WIFI_MODE_APSTA?"AP+STA":mode==WIFI_MODE_STA?"STA":"OTHER");char *s=cJSON_PrintUnformatted(j);cJSON_Delete(j);if(!s)return ESP_FAIL;httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t e=httpd_resp_sendstr(r,s);free(s);return e;}
 static esp_err_t save(httpd_req_t *r){
  if(saving||scan_busy()){httpd_resp_set_status(r,"409 Conflict");return httpd_resp_sendstr(r,"Wait until scan or restart completes");}
  // Explicit JSON only, no credentials echoed or logged. AP is intentionally open; trusted setup network only.
@@ -167,6 +217,17 @@ static esp_err_t save(httpd_req_t *r){
  cJSON *j=cJSON_ParseWithLength(b,n+1);if(!j)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid JSON");
  cJSON *h=cJSON_GetObjectItemCaseSensitive(j,"hostname"),*s=cJSON_GetObjectItemCaseSensitive(j,"ssid"),*p=cJSON_GetObjectItemCaseSensitive(j,"password"),*f=cJSON_GetObjectItemCaseSensitive(j,"forget");
  if(!cJSON_IsString(h)||!valid_host(h->valuestring)||!cJSON_IsString(s)||(!s->valuestring[0]&&!cJSON_IsTrue(f))||strlen(s->valuestring)>32||!cJSON_IsString(p)||strlen(p->valuestring)>63||(strlen(p->valuestring)>0&&strlen(p->valuestring)<8)){cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid settings");}
+ if(!cJSON_IsTrue(f)){
+  if(stream_clients||!radio_claim()){cJSON_Delete(j);httpd_resp_set_status(r,"409 Conflict");return httpd_resp_sendstr(r,"Stop video or wait for radio");}
+  pending_wifi_t *pending=calloc(1,sizeof(*pending));
+  if(!pending){radio_release();cJSON_Delete(j);return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"no memory");}
+  strlcpy(pending->ssid,s->valuestring,sizeof(pending->ssid));strlcpy(pending->pass,p->valuestring,sizeof(pending->pass));strlcpy(pending->host,h->valuestring,sizeof(pending->host));
+  cJSON_Delete(j);saving=true;test_error=0;test_ip[0]=0;test_state=1;
+  httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");
+  esp_err_t response=httpd_resp_sendstr(r,"{\"testing\":true,\"saved\":false}");
+  if(xTaskCreate(test_worker,"wifi_test",6144,pending,3,NULL)!=pdPASS){memset(pending,0,sizeof(*pending));free(pending);test_error=ESP_ERR_NO_MEM;test_state=4;saving=false;radio_release();}
+  return response;
+ }
  saving=true;nvs_handle_t nv;esp_err_t e=nvs_open("psycho_net",NVS_READWRITE,&nv);if(e==ESP_OK){e=nvs_set_str(nv,"host",h->valuestring);if(e==ESP_OK)e=nvs_set_str(nv,"ssid",s->valuestring);if(e==ESP_OK)e=nvs_set_str(nv,"pass",p->valuestring);if(e==ESP_OK)e=nvs_set_u8(nv,"ap_only",0);if(e==ESP_OK)e=nvs_commit(nv);if(e==ESP_OK){char check_ssid[33],check_pass[64],check_host[33];size_t ns=sizeof(check_ssid),np=sizeof(check_pass),nh=sizeof(check_host);e=nvs_get_str(nv,"ssid",check_ssid,&ns);if(e==ESP_OK)e=nvs_get_str(nv,"pass",check_pass,&np);if(e==ESP_OK)e=nvs_get_str(nv,"host",check_host,&nh);if(e==ESP_OK&&(strcmp(check_ssid,s->valuestring)||strcmp(check_pass,p->valuestring)||strcmp(check_host,h->valuestring)))e=ESP_FAIL;memset(check_pass,0,sizeof(check_pass));}nvs_close(nv);}cJSON_Delete(j);if(e!=ESP_OK){saving=false;return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"save failed");}
  ESP_LOGI(TAG,"Wi-Fi settings committed and read back from NVS; restarting after HTTP acknowledgement");
  httpd_resp_set_type(r,"application/json");httpd_resp_set_hdr(r,"Cache-Control","no-store");esp_err_t response=httpd_resp_sendstr(r,"{\"saved\":true,\"reboot\":true}");
