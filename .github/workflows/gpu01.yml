@@ -1,7 +1,7 @@
-name: GPU01 local benchmark
+name: GPU01 R2 benchmark
 on:
   push:
-    branches: [gpu01]
+    branches: [gpu01-r2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
           node --check /tmp/gpu01.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-GPU01
+          name: PRISMA-GPU01-R2
           path: |
             bench/gpu01.html
             bench/INICIAR-GPU01.bat
