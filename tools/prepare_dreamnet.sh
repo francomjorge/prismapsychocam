@@ -11,6 +11,8 @@ fi
 git -C "$upstream" fetch --depth=1 origin "$revision"
 git -C "$upstream" checkout --detach FETCH_HEAD
 test "$(git -C "$upstream" rev-parse HEAD)" = "$revision"
+git -C "$upstream" reset --hard "$revision"
+python3 tools/patch_static1.py "$upstream"
 npx --yes --package=esbuild@0.24.2 esbuild tools/dreamnet_entry.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=main/web/dreamnet.mjs
 cp "$upstream/public/models/four.dnw" main/web/four.dnw
 cp "$upstream/public/models/eyeballs.dnw" main/web/eyeballs.dnw
