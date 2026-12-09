@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R6'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R7'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -45,3 +45,8 @@ assert 'if(net_config_sta_ip(ip)){esp_err_t e=esp_wifi_set_mode(WIFI_MODE_STA)' 
 assert 'if(!net_config_sta_ip(ip)){esp_err_t e=esp_wifi_set_mode(WIFI_MODE_APSTA)' in net
 assert 'net_config_sta_ip(sta_ip)' in (root/'main/display.c').read_text()
 print('WIFI_PROVISIONING_SOURCE_PASS')
+
+# Successful provisioning must always boot a clean STA session.
+trial=net.split('static void test_worker',1)[1].split('static esp_err_t get(',1)[0]
+assert 'esp_restart();' in trial and 'pdMS_TO_TICKS(20000)' not in trial
+print('WIFI_CLEAN_STA_BOOT_PASS')

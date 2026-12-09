@@ -55,7 +55,7 @@ async function netSave(forget){
    await new Promise(resolve=>setTimeout(resolve,1000));
    const n=await netLoad(true);
    if(!n){el('netResult').textContent='Cambio de canal Wi-Fi posible. Reconectá al AP para consultar el resultado o mirá la pantalla.';continue;}
-   if(n.test_state===3){el('netPass').value='';el('netResult').textContent='ÉXITO: IP '+n.test_ip+' · DHCP confirmado · red guardada. Volvé a tu Wi-Fi habitual y usá esa IP.';return;}
+   if(n.test_state===3){el('netPass').value='';el('netResult').textContent='ÉXITO: IP '+n.test_ip+' · DHCP confirmado · red guardada. Reinicio automático en modo STA. Volvé a tu Wi-Fi habitual y usá la IP que muestre el LCD después del reinicio.';return;}
    if(n.test_state===4){el('netResult').textContent='FALLÓ: motivo '+n.test_error+' · no se guardó la nueva red. Revisá clave y DHCP del router.';return;}
    el('netResult').textContent=n.test_state===2?'Wi-Fi asociado · esperando IP del router…':'Probando asociación y autenticación…';
   }

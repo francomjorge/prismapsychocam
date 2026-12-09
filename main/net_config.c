@@ -150,7 +150,7 @@ static void event(void *arg,esp_event_base_t base,int32_t id,void *data){(void)a
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_START)sta_started=true;
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_STOP){sta_started=false;sta_has_ip=false;sta_associated=false;connecting=false;}
  if(base==IP_EVENT&&id==IP_EVENT_STA_LOST_IP){sta_has_ip=false;connecting=true;}
- if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){sta_has_ip=true;sta_associated=true;connecting=false;char ip[16];net_config_sta_ip(ip);ESP_LOGI(TAG,"STA DHCP IP %s",ip);}
+ if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){sta_has_ip=true;sta_associated=true;connecting=false;char ip[16];net_config_sta_ip(ip);esp_err_t ps_status=esp_wifi_set_ps(WIFI_PS_NONE);wifi_ps_type_t ps=WIFI_PS_MIN_MODEM;esp_wifi_get_ps(&ps);wifi_ap_record_t peer={0};esp_err_t peer_status=esp_wifi_sta_get_ap_info(&peer);ESP_LOGI(TAG,"STA DHCP IP %s; PS=%d (%s); RSSI=%d channel=%u (peer=%s)",ip,(int)ps,esp_err_to_name(ps_status),peer.rssi,peer.primary,esp_err_to_name(peer_status));}
 
 }
 esp_err_t net_config_sta_prepare(esp_netif_t *sta){
@@ -196,9 +196,13 @@ static void test_worker(void *arg){
  if(e==ESP_OK){
   strlcpy(ssid,p->ssid,sizeof(ssid));strlcpy(password,p->pass,sizeof(password));configured=true;force_ap=false;
   test_state=3;ESP_LOGI(TAG,"Wi-Fi trial passed, DHCP IP %s, saved",test_ip);
-  // Leave recovery AP and HTTP polling alive long enough for user to read IP.
-  vTaskDelay(pdMS_TO_TICKS(20000));
-  if(strcmp(p->host,app_hostname()))esp_timer_start_once(reboot_timer,1000000);
+  // Allow the browser to receive the success acknowledgement, then always
+  // restart directly in STA mode. Do not run video in the provisioning session.
+  vTaskDelay(pdMS_TO_TICKS(2500));
+  memset(p,0,sizeof(*p));free(p);
+  ESP_LOGI(TAG,"Provisioning complete: clean restart into STA");
+  esp_restart();
+  vTaskDelete(NULL);return;
  }else{
   test_error=last_sta_reason?last_sta_reason:(int)e;ESP_LOGW(TAG,"Wi-Fi trial failed: %s, reason=%u",esp_err_to_name(e),(unsigned)last_sta_reason);
   esp_wifi_disconnect();vTaskDelay(pdMS_TO_TICKS(300));

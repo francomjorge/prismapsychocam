@@ -1,7 +1,7 @@
-name: LAN02-R6 - web-only Wi-Fi setup
+name: LAN02-R7 - web-only Wi-Fi setup
 on:
   push:
-    branches: [lan02-web-r6]
+    branches: [lan02-web-r7]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,18 +25,18 @@ jobs:
           . /opt/esp/idf/export.sh
           idf.py build
           cd build
-          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-LAN02-R6-16MB.bin @flash_args
-          test "$(stat -c%s PRISMA-PSYCHO-LAN02-R6-16MB.bin)" = 16777216
-          cp prisma_camera.bin PRISMA-PSYCHO-LAN02-R6-app.bin
-          sha256sum PRISMA-PSYCHO-LAN02-R6-*.bin > SHA256SUMS.txt
+          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-LAN02-R7-16MB.bin @flash_args
+          test "$(stat -c%s PRISMA-PSYCHO-LAN02-R7-16MB.bin)" = 16777216
+          cp prisma_camera.bin PRISMA-PSYCHO-LAN02-R7-app.bin
+          sha256sum PRISMA-PSYCHO-LAN02-R7-*.bin > SHA256SUMS.txt
           cp ../dreamnet-assets.sha256 .
           cd ..
           python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-LAN02-R6
+          name: PRISMA-LAN02-R7
           path: |
-            build/PRISMA-PSYCHO-LAN02-R6-*.bin
+            build/PRISMA-PSYCHO-LAN02-R7-*.bin
             build/SHA256SUMS.txt
             build/flasher_args.json
             build/dreamnet-assets.sha256
