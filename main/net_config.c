@@ -108,10 +108,11 @@ esp_err_t net_config_load(char hostname[33],const char *fallback){
 }
 static void schedule_retry(unsigned ms){if(retry_timer&&!esp_timer_is_active(retry_timer))esp_timer_start_once(retry_timer,(uint64_t)ms*1000);}
 static void retry(void *arg){
- (void)arg;if(!net_config_use_sta()||sta_has_ip||sta_associated)return;
+ (void)arg;if(!net_config_use_sta()||sta_has_ip||saving)return;
  if(scan_busy()){schedule_retry(2000);return;}
  wifi_mode_t mode=WIFI_MODE_NULL;esp_wifi_get_mode(&mode);
- if(mode==WIFI_MODE_STA&&!lan_only){esp_err_t m=esp_wifi_set_mode(WIFI_MODE_APSTA);if(m!=ESP_OK)ESP_LOGW(TAG,"Recovery AP: %s",esp_err_to_name(m));}
+ if(mode==WIFI_MODE_STA&&!lan_only){esp_err_t m=esp_wifi_set_mode(WIFI_MODE_APSTA);if(m!=ESP_OK){ESP_LOGW(TAG,"Recovery AP: %s",esp_err_to_name(m));schedule_retry(5000);return;}}
+ if(sta_associated)return;
  sta_retries++;esp_err_t e=esp_wifi_connect();ESP_LOGI(TAG,"STA connect request: %s",esp_err_to_name(e));if(e!=ESP_OK)schedule_retry(15000);
 }
 static void lan_ready(void *arg){
@@ -130,8 +131,8 @@ static void event(void *arg,esp_event_base_t base,int32_t id,void *data){(void)a
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_CONNECTED){sta_associated=true;last_sta_reason=0;}
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED){sta_has_ip=false;sta_associated=false;lan_only=false;sta_disconnects++;if(data)last_sta_reason=((wifi_event_sta_disconnected_t*)data)->reason;ESP_LOGW(TAG,"STA disconnected reason=%u",(unsigned)last_sta_reason);if(lan_timer&&esp_timer_is_active(lan_timer))esp_timer_stop(lan_timer);}
  if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_START&&net_config_use_sta()&&retry_timer&&!esp_timer_is_active(retry_timer))esp_timer_start_once(retry_timer,1500000);
- if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED&&net_config_use_sta()&&retry_timer){schedule_retry(retry_ms);retry_ms=retry_ms<15000?retry_ms*2:30000;}
- if(base==IP_EVENT&&id==IP_EVENT_STA_LOST_IP){sta_has_ip=false;if(lan_timer&&esp_timer_is_active(lan_timer))esp_timer_stop(lan_timer);if(!sta_associated)schedule_retry(2000);}
+ if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_DISCONNECTED&&net_config_use_sta()&&retry_timer){schedule_retry(retry_ms);retry_ms=retry_ms<15000?15000:30000;}
+ if(base==IP_EVENT&&id==IP_EVENT_STA_LOST_IP){sta_has_ip=false;lan_only=false;if(lan_timer&&esp_timer_is_active(lan_timer))esp_timer_stop(lan_timer);schedule_retry(2000);}
  if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){sta_has_ip=true;sta_associated=true;if(esp_timer_is_active(retry_timer))esp_timer_stop(retry_timer);retry_ms=2000;char ip[16];net_config_sta_ip(ip);ESP_LOGI(TAG,"STA DHCP IP %s",ip);if(lan_timer&&!esp_timer_is_active(lan_timer))esp_timer_start_once(lan_timer,8000000);}
 }
 esp_err_t net_config_sta_prepare(esp_netif_t *sta){
