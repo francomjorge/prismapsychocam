@@ -1,7 +1,7 @@
-name: LAN02 - web-only Wi-Fi setup
+name: LAN02-R1 - web-only Wi-Fi setup
 on:
   push:
-    branches: [lan02-web]
+    branches: [lan02-web-r1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
           python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-LAN02
+          name: PRISMA-LAN02-R1
           path: |
             build/PRISMA-PSYCHO-LAN02-*.bin
             build/SHA256SUMS.txt
