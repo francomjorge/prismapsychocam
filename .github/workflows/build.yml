@@ -1,7 +1,7 @@
-name: PC004BR1 firmware
+name: Estable Debug 2 - exact source rebuild
 on:
   push:
-    branches: [build004b-recovery]
+    branches: [estable-debug-2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
           python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-PSYCHO-PC004BR1
+          name: PRISMA-Estable-Debug-2
           path: |
             build/PRISMA-PSYCHO-PC004BR1-*.bin
             build/SHA256SUMS.txt
