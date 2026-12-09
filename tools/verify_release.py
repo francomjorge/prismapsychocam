@@ -1,6 +1,6 @@
 """Validate the final flash image, not only the intermediate ELF/build result."""
 import hashlib,json,pathlib,struct,sys
-root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R7'
+root=pathlib.Path(sys.argv[1]); build=root/'build'; prefix='PRISMA-PSYCHO-LAN02-R8'
 full=(build/(prefix+'-16MB.bin')).read_bytes()
 app=(build/(prefix+'-app.bin')).read_bytes()
 assert len(full)==0x1000000, 'full flash must be 16 MiB'
@@ -50,3 +50,7 @@ print('WIFI_PROVISIONING_SOURCE_PASS')
 trial=net.split('static void test_worker',1)[1].split('static esp_err_t get(',1)[0]
 assert 'esp_restart();' in trial and 'pdMS_TO_TICKS(20000)' not in trial
 print('WIFI_CLEAN_STA_BOOT_PASS')
+
+assert 'hc.open_fn=socket_open' in main and 'sc.open_fn=socket_open' in main
+assert 'static uint8_t buf[2048]' in main and 'esp_fill_random(buf' not in main
+print('TCP_DIAGNOSTICS_SOURCE_PASS')
