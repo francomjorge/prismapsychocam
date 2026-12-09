@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#define APP_BUILD "PC004B.R1-LAN02-R7"
+#define APP_BUILD "PC004B.R1-LAN02-R9"
 const char *app_hostname(void);
 extern char app_ssid[32], app_password[16];
 extern bool network_ready,stream_server_ready;

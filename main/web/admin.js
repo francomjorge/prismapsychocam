@@ -45,10 +45,10 @@ async function netSave(forget){
  netSaving=true;showSelected();el('netForget').disabled=true;el('netScan').disabled=true;el('radioSave').disabled=true;
  el('netResult').textContent=forget?'Olvidando red…':'Probando conexión al router…';
  try{
-  if(!el('netHost').value){const n=await netLoad(true);if(!n)throw Error('No se pudo obtener el hostname');}
-  const r=await fetch('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hostname:el('netHost').value,ssid,password,forget}),signal:AbortSignal.timeout(8000)});
+  if(!forget&&!el('netHost').value){const n=await netLoad(true);if(!n)throw Error('No se pudo obtener el hostname');}
+  const r=await fetch('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(forget?{forget:true}:{hostname:el('netHost').value,ssid,password,forget:false}),signal:AbortSignal.timeout(8000)});
   if(!r.ok)throw Error(await r.text());const ack=await r.json();
-  if(forget){if(!ack.saved)throw Error('No se confirmó el borrado');el('netPass').value='';el('netResult').textContent='Red olvidada. Reiniciando en AP.';return;}
+  if(forget){if(!ack.forgotten||!ack.reboot)throw Error('No se confirmó el borrado y reinicio');selectedSsid='';selectionDirty=false;el('manualSsid').value='';el('netNetworks').value='';el('netPass').value='';el('netResult').textContent='Red borrada y verificada. Reinicio automático. Conectate a PSYCHO y abrí http://192.168.4.1/admin.';return;}
   if(!ack.testing)throw Error('No se confirmó el inicio de prueba');
   const deadline=Date.now()+65000;
   while(Date.now()<deadline){
