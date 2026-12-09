@@ -20,3 +20,9 @@ uint32_t net_config_sta_retries(void);
 uint32_t net_config_ap_start_ms(void);
 uint32_t net_config_last_association_ms(void);
 uint32_t net_config_last_dhcp_ms(void);
+#define NET_SCAN_MAX 24
+typedef struct {char ssid[33];int8_t rssi;bool open;} net_scan_item_t;
+typedef struct {int state,count;esp_err_t error;net_scan_item_t items[NET_SCAN_MAX];} net_scan_view_t;
+bool net_config_sta_ip(char ip[16]);
+void net_config_scan_snapshot(net_scan_view_t *out);
+esp_err_t net_config_scan_start(void);

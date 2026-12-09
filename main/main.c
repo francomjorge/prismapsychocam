@@ -35,6 +35,7 @@ uint32_t stream_frames=0,stream_bytes=0,stream_frame_ms=0;
 char stream_error[64]="not started";
 static esp_netif_t *ap;
 static char hostname[33];
+const char *app_hostname(void){return hostname;}
 static bool mdns_ready;
 static SemaphoreHandle_t stream_guard;
 extern const char html_start[] asm("_binary_admin_html_start");
