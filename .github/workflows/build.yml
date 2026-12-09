@@ -1,7 +1,7 @@
-name: STATIC1 R2 firmware
+name: STATIC2 R2 firmware
 on:
   push:
-    branches: [static1-r2]
+    branches: [static2-r2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,18 +23,18 @@ jobs:
           . /opt/esp/idf/export.sh
           idf.py build
           cd build
-          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-PSYCHO-PC004BR1-16MB.bin @flash_args
-          test "$(stat -c%s PRISMA-PSYCHO-PC004BR1-16MB.bin)" = 16777216
-          cp prisma_camera.bin PRISMA-PSYCHO-PC004BR1-app.bin
-          sha256sum PRISMA-PSYCHO-PC004BR1-*.bin > SHA256SUMS.txt
+          esptool.py --chip esp32s3 merge_bin --fill-flash-size 16MB -o PRISMA-STATIC2-R2-16MB.bin @flash_args
+          test "$(stat -c%s PRISMA-STATIC2-R2-16MB.bin)" = 16777216
+          cp prisma_camera.bin PRISMA-STATIC2-R2-app.bin
+          sha256sum PRISMA-STATIC2-R2-*.bin > SHA256SUMS.txt
           cp ../dreamnet-assets.sha256 .
           cd ..
           python3 tools/verify_release.py .
       - uses: actions/upload-artifact@v4
         with:
-          name: PRISMA-STATIC1-R2
+          name: PRISMA-STATIC2-R2
           path: |
-            build/PRISMA-PSYCHO-PC004BR1-*.bin
+            build/PRISMA-STATIC2-R2-*.bin
             build/SHA256SUMS.txt
             build/flasher_args.json
             build/dreamnet-assets.sha256
